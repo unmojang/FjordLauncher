@@ -35,6 +35,7 @@
 
 #include "Application.h"
 #include "BuildConfig.h"
+#include "UpdateGuard.h"
 
 namespace {
 // Tiempo máximo que se espera al actualizador para saber si hay versión nueva. Pasado esto el launcher sigue como si no hubiera nada.
@@ -68,6 +69,9 @@ PrismExternalUpdater::PrismExternalUpdater(QWidget* parent, const QString& appDi
     auto settingsFile = priv->dataDir.absoluteFilePath("fdzlauncher_update.cfg");
     priv->settings = std::make_unique<QSettings>(settingsFile, QSettings::Format::IniFormat);
     priv->parent = parent;
+
+    // Freno anti-bucle: si esta versión ya alcanzó la que se quiso instalar, la actualización funcionó y no queda nada pendiente
+    UpdateGuard::clearIfInstalled(*priv->settings, Version(BuildConfig.printableVersionString()));
 
     // Si hay una partida en curso cuando llega una versión obligatoria, se instala al cerrar Minecraft
     connect(APPLICATION, &Application::updateAllowedChanged, this, &PrismExternalUpdater::updatesAllowedChanged);
@@ -283,6 +287,29 @@ void PrismExternalUpdater::setBetaAllowed([[maybe_unused]] bool allowed) {}
 
 void PrismExternalUpdater::offerUpdate(const QString& versionTag, bool preRelease, bool triggeredByUser)
 {
+    // Freno anti-bucle. El jugador que pulsa "Buscar actualizaciones" lo salta (y lo reinicia); en los inicios se respeta.
+    if (triggeredByUser) {
+        UpdateGuard::reset(*priv->settings);
+    } else {
+        switch (UpdateGuard::check(*priv->settings, versionTag, Version(BuildConfig.printableVersionString()))) {
+            case UpdateGuard::Decision::Proceed:
+                break;
+            case UpdateGuard::Decision::Blocked:
+                qWarning() << "Update to" << versionTag << "was already tried and the installed version is still"
+                           << BuildConfig.printableVersionString() << "- not forcing it again";
+                return;
+            case UpdateGuard::Decision::BlockedFirstTime:
+                qCritical() << "Update to" << versionTag << "did not take effect: the installed version is still"
+                            << BuildConfig.printableVersionString() << "after running the installer. Not forcing it again."
+                            << "Check the updater log (logs/fdzlauncher_update.log).";
+                QMessageBox::warning(priv->parent, BuildConfig.LAUNCHER_DISPLAYNAME,
+                                     tr("The update to version %1 could not be installed automatically.\n\n"
+                                        "%2 will keep working with version %3. You can try again from Help > Check for updates.")
+                                         .arg(versionTag, BuildConfig.LAUNCHER_DISPLAYNAME, BuildConfig.printableVersionString()));
+                return;
+        }
+    }
+
     if (!preRelease) {
         // Versión normal: obligatoria. Sin diálogo y sin opción de omitir; el actualizador muestra solo el progreso.
         qInfo() << "Mandatory update to" << versionTag;

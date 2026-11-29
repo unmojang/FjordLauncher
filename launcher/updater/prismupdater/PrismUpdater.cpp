@@ -54,6 +54,10 @@ namespace fs = std::filesystem;
 #include <QCryptographicHash>
 #include <QRegularExpression>
 
+#include <QSettings>
+
+#include "updater/UpdateGuard.h"
+
 #include "net/ChecksumValidator.h"
 #include "net/Download.h"
 #include "net/RawHeaderProxy.h"
@@ -749,6 +753,10 @@ void PrismUpdaterApp::performUpdate(const GitHubRelease& release)
         logUpdate(QStringLiteral("Update to %1 failed: %2").arg(release.tag_name, error));
         qCritical() << "Update to" << release.tag_name << "failed:" << error;
 
+        // Un fallo que se le muestra al jugador no activa el freno anti-bucle: en el próximo inicio se vuelve a intentar
+        QSettings guardCfg(QDir(m_dataPath).absoluteFilePath("fdzlauncher_update.cfg"), QSettings::IniFormat);
+        UpdateGuard::recordFailure(guardCfg);
+
         if (!askRetry(release.tag_name, error)) {
             // "Jugar con la versión actual". La actualización se vuelve a intentar en el próximo inicio.
             launchCurrentVersion();
@@ -1032,6 +1040,13 @@ bool PrismUpdaterApp::performInstall(QFileInfo file, QString* error)
     // Instalación silenciosa. /FDZUPDATE hace que el instalador conserve las opciones del jugador, omita el runtime de
     // Visual Studio y vuelva a abrir el launcher al terminar (solo se pasa desde aquí, nunca en una instalación manual).
     proc.setArguments({ "/S", "/FDZUPDATE" });
+
+    // Freno anti-bucle: se anota que se va a lanzar el instalador para esta versión. Si tras reiniciar sigue instalada una
+    // versión más vieja, el launcher no la fuerza otra vez (ver UpdateGuard.h). Un fallo mostrado al jugador borra la anotación.
+    {
+        QSettings guardCfg(QDir(m_dataPath).absoluteFilePath("fdzlauncher_update.cfg"), QSettings::IniFormat);
+        UpdateGuard::recordInstallStart(guardCfg, m_install_release.tag_name);
+    }
     bool result = proc.startDetached();
     logUpdate(tr("Process start result: %1").arg(result ? tr("yes") : tr("no")));
     if (!result) {
