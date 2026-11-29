@@ -7,11 +7,11 @@ Launcher de Minecraft para los modpacks y servidores de FDZ. Instala y mantiene 
 
 ## Descarga
 
-Las versiones están en la sección [Releases](https://github.com/JotaEle245/FDZLauncher/releases/latest). El launcher se actualiza solo desde ahí.
+Las versiones están en la sección [Releases](https://github.com/frankodiazDev/FDZLauncher/releases/latest). El launcher se actualiza solo desde ahí.
 
 ## Problemas
 
-Abre un [issue en este repositorio](https://github.com/JotaEle245/FDZLauncher/issues).
+Abre un [issue en este repositorio](https://github.com/frankodiazDev/FDZLauncher/issues).
 
 ## Ramas
 

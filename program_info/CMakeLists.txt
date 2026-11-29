@@ -12,7 +12,7 @@ set(Launcher_CommonName "FDZLauncher")
 set(Launcher_DisplayName "FDZ Launcher")
 set(Launcher_AppID "cl.fdzuniga.FDZLauncher")
 set(Launcher_Domain "fdzuniga.cl")
-set(Launcher_Git "https://github.com/JotaEle245/FDZLauncher")
+set(Launcher_Git "https://github.com/frankodiazDev/FDZLauncher")
 
 set(Launcher_Name "${Launcher_CommonName}" PARENT_SCOPE)
 set(Launcher_DisplayName "${Launcher_DisplayName}" PARENT_SCOPE)
