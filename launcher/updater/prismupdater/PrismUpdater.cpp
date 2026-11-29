@@ -1157,13 +1157,11 @@ void PrismUpdaterApp::downloadReleasePage(const QString& api_url, int page)
     });
     download->addHeaderProxy(std::move(github_api_headers));
 
-    connect(download.get(), &Net::Download::succeeded, this, [this, response, per_page, api_url, page]() {
-        int num_found = parseReleasePage(response);
-        if (!(num_found < per_page)) {  // there may be more, fetch next page
-            downloadReleasePage(api_url, page + 1);
-        } else {
-            run();
-        }
+    // FDZ Launcher: solo se pide la primera página (las 30 Releases más recientes). Basta para encontrar la última normal y la última
+    // pre-release, y evita gastar el límite de la API de GitHub (60 consultas por hora sin autenticar) en cada inicio.
+    connect(download.get(), &Net::Download::succeeded, this, [this, response]() {
+        parseReleasePage(response);
+        run();
     });
     connect(download.get(), &Net::Download::failed, this, &PrismUpdaterApp::downloadError);
 
