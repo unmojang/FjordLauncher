@@ -23,6 +23,8 @@
 #pragma once
 
 #include <QDialog>
+#include <QLabel>
+#include <QProgressBar>
 #include <QTreeWidgetItem>
 
 #include "GitHubRelease.h"
@@ -72,4 +74,29 @@ class SelectReleaseAssetDialog : public QDialog {
     GitHubReleaseAsset m_selectedAsset;
 
     Ui::SelectReleaseDialog* ui;
+};
+
+/**
+ * FDZ Launcher: la única ventana que ve el jugador durante una actualización.
+ * Muestra "Actualizando a la versión X..." con una barra de progreso. No tiene botones ni se puede cerrar.
+ */
+class UpdateProgressDialog : public QDialog {
+    Q_OBJECT
+   public:
+    explicit UpdateProgressDialog(const QString& version, QWidget* parent = nullptr);
+
+    /// Descargando: barra con porcentaje
+    void showDownloading();
+    void setDownloadProgress(qint64 current, qint64 total);
+    /// Instalando: barra indeterminada
+    void showInstalling();
+
+   protected:
+    void closeEvent(QCloseEvent* event) override;
+    void reject() override;
+
+   private:
+    QString m_version;
+    QLabel* m_label;
+    QProgressBar* m_bar;
 };

@@ -3,11 +3,16 @@
 !include "MUI2.nsh"
 
 !include "x64.nsh"
+!include "Sections.nsh"
 
 AllowSkipFiles off
 Unicode true
 
 Name "@Launcher_DisplayName@"
+
+; FDZ Launcher: 1 cuando lo ejecuta el actualizador del launcher (con /FDZUPDATE), 0 en instalaciones manuales
+Var FdzUpdate
+
 InstallDir "$LOCALAPPDATA\Programs\@Launcher_CommonName@"
 InstallDirRegKey HKCU "Software\@Launcher_CommonName@" "InstallDir"
 RequestExecutionLevel user
@@ -334,6 +339,13 @@ FunctionEnd
 ; The "" makes the section hidden.
 Section "" UninstallPrevious
 
+  ; FDZ Launcher: al actualizar, el actualizador (que sigue mostrando "instalando") y el launcher no deben bloquear los archivos
+  ${If} $FdzUpdate == 1
+    nsExec::Exec /TIMEOUT=2000 'TaskKill /IM @Launcher_APP_BINARY_NAME@.exe /F'
+    nsExec::Exec /TIMEOUT=2000 'TaskKill /IM @Launcher_APP_BINARY_NAME@_updater.exe /F'
+    Sleep 500
+  ${EndIf}
+
   ReadRegStr $0 HKCU "${UNINST_KEY}" "QuietUninstallString"
   ${If} $0 == ""
     ReadRegStr $0 HKCU "${UNINST_KEY}" "UninstallString"
@@ -376,7 +388,8 @@ Section "@Launcher_DisplayName@"
 
   File "@Launcher_APP_BINARY_NAME@.exe"
   File "@Launcher_APP_BINARY_NAME@_filelink.exe"
-  File "@Launcher_APP_BINARY_NAME@_updater.exe"
+  ; FDZ Launcher: las builds de prueba (PR, locales) no llevan actualizador; solo las de Release
+  File /nonfatal "@Launcher_APP_BINARY_NAME@_updater.exe"
   File "qt.conf"
   File "qtlogging.ini"
   File *.dll
@@ -508,10 +521,36 @@ SectionEnd
 ; Extra command line parameters
 
 Function .onInit
+StrCpy $FdzUpdate 0
 ${GetParameters} $R0
+
+; FDZ Launcher: /FDZUPDATE solo lo pasa el actualizador del launcher (junto con /S). Un instalador manual nunca lo lleva.
+ClearErrors
+${GetOptions} $R0 "/FDZUPDATE" $R1
+${IfNot} ${Errors}
+  StrCpy $FdzUpdate 1
+  ; El desinstalador de la versión anterior borra el acceso directo del escritorio y la asociación de archivos.
+  ; Como en una actualización silenciosa no se eligen componentes, se conserva lo que el jugador ya tenía.
+  ${If} ${FileExists} "$DESKTOP\@Launcher_DisplayName@.lnk"
+    !insertmacro SelectSection ${DESKTOP_SHORTCUTS}
+  ${EndIf}
+  ReadRegStr $R2 HKCU "Software\Classes\${APPID}\shell\open\command" ""
+  ${If} $R2 != ""
+    !insertmacro SelectSection ${SHELL_ASSOC}
+  ${EndIf}
+${EndIf}
+
+ClearErrors
 ${GetOptions} $R0 "/NoShortcuts" $R1
 ${IfNot} ${Errors}
   !insertmacro UnselectSection ${SM_SHORTCUTS}
   !insertmacro UnselectSection ${DESKTOP_SHORTCUTS}
+${EndIf}
+FunctionEnd
+
+; FDZ Launcher: tras una actualización hecha por el actualizador, el launcher se vuelve a abrir solo
+Function .onInstSuccess
+${If} $FdzUpdate == 1
+  Exec '"$INSTDIR\@Launcher_APP_BINARY_NAME@.exe"'
 ${EndIf}
 FunctionEnd

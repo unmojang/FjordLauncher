@@ -22,10 +22,15 @@
 
 #pragma once
 
+#include <QProcess>
+
 #include "ExternalUpdater.h"
 
 /*!
  * An implementation for the updater on Windows and linux that uses out external updater.
+ *
+ * FDZ Launcher: busca una versión nueva en cada inicio, sin bloquear la ventana. No hay opciones para el jugador:
+ * auto_check, update_interval y last_check del cfg se ignoran.
  */
 
 class PrismExternalUpdater : public ExternalUpdater {
@@ -39,55 +44,52 @@ class PrismExternalUpdater : public ExternalUpdater {
      * Check for updates manually, showing the user a progress bar and an alert if no updates are found.
      */
     void checkForUpdates() override;
-    void checkForUpdates(bool triggeredByUser) const;
+    void checkForUpdates(bool triggeredByUser);
 
     /*!
-     * Indicates whether or not to check for updates automatically.
+     * Siempre true: la revisión no se puede desactivar.
      */
     bool getAutomaticallyChecksForUpdates() override;
 
     /*!
-     * Indicates the current automatic update check interval in seconds.
+     * Siempre 0: se revisa en cada inicio.
      */
     double getUpdateCheckInterval() override;
 
     /*!
-     * Indicates whether or not beta updates should be checked for in addition to regular releases.
+     * Siempre true: las pre-releases se ofrecen siempre (como aviso opcional).
      */
     bool getBetaAllowed() override;
 
     /*!
-     * Set whether or not to check for updates automatically.
-     *
-     * The update schedule cycle will be reset in a short delay after the property’s new value is set. This is to allow
-     * reverting this property without kicking off a schedule change immediately.
+     * Se ignora: la revisión no se puede desactivar.
      */
     void setAutomaticallyChecksForUpdates(bool check) override;
 
     /*!
-     * Set the current automatic update check interval in seconds.
-     *
-     * The update schedule cycle will be reset in a short delay after the property’s new value is set. This is to allow
-     * reverting this property without kicking off a schedule change immediately.
+     * Se ignora: se revisa en cada inicio.
      */
     void setUpdateCheckInterval(double seconds) override;
 
     /*!
-     * Set whether or not beta updates should be checked for in addition to regular releases.
+     * Se ignora: las pre-releases se ofrecen siempre.
      */
     void setBetaAllowed(bool allowed) override;
 
-    void resetAutoCheckTimer() const;
-    void disconnectTimer();
-    void connectTimer();
-
-    void offerUpdate(const QString& versionName, const QString& versionTag, const QString& releaseNotes, bool triggeredByUser) const;
+    /*!
+     * Versión normal: se instala sin preguntar. Pre-release: aviso con "Actualizar" y "Omitir".
+     */
+    void offerUpdate(const QString& versionTag, bool preRelease, bool triggeredByUser);
     void performUpdate(const QString& versionTag) const;
 
-   public slots:
-    void autoCheckTimerFired() const;
-
    private:
+    void installWhenPossible(const QString& versionTag);
+    void updatesAllowedChanged(bool allowed);
+    void showCheckProgress();
+    void endCheck();
+    void failCheck(const QString& reason);
+    void finishCheck(int exitCode, QProcess::ExitStatus exitStatus);
+
     class Private;
 
     Private* priv;

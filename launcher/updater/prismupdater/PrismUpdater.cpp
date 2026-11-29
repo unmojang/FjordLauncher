@@ -45,16 +45,33 @@ namespace fs = std::filesystem;
 
 #include "DesktopServices.h"
 
+#include "fdz/translations/FdzTranslations.h"
 #include "updater/prismupdater/UpdaterDialogs.h"
 
 #include "FileSystem.h"
 #include "Json.h"
 #include "StringUtils.h"
 
+#include <QCryptographicHash>
+#include <QRegularExpression>
+
+#include <QSettings>
+
+#include "updater/UpdateGuard.h"
+
+#include "net/ChecksumValidator.h"
 #include "net/Download.h"
 #include "net/RawHeaderProxy.h"
 
 #include "MMCZip.h"
+
+#include <QEventLoop>
+#include <QTimer>
+
+namespace {
+// Tiempo máximo que se espera a que el instalador cierre al actualizador. Lo hace a los pocos segundos de arrancar.
+constexpr int kInstallerWaitMs = 90000;
+}  // namespace
 
 /** output to the log file */
 void appDebugOutput(QtMsgType type, const QMessageLogContext& context, const QString& msg)
@@ -76,6 +93,9 @@ void appDebugOutput(QtMsgType type, const QMessageLogContext& context, const QSt
 
 PrismUpdaterApp::PrismUpdaterApp(int& argc, char** argv) : QApplication(argc, argv)
 {
+    // FDZ Launcher: este programa es aparte del launcher y no comparte sus traductores. Se carga el mismo español incluido.
+    FdzTranslations::install(true);
+
     setOrganizationName(BuildConfig.LAUNCHER_NAME);
     setOrganizationDomain(BuildConfig.LAUNCHER_DOMAIN);
     setApplicationName(BuildConfig.LAUNCHER_NAME + "Updater");
@@ -173,10 +193,15 @@ PrismUpdaterApp::PrismUpdaterApp(int& argc, char** argv) : QApplication(argc, ar
 
     {  // setup logging
         FS::ensureFolderPathExists(FS::PathCombine(m_dataPath, "logs"));
-        static const QString baseLogFile = BuildConfig.LAUNCHER_NAME + "Updater" + (m_checkOnly ? "-CheckOnly" : "") + "-%0.log";
+        // FDZ Launcher: el chequeo de cada inicio (--check-only) tiene sus propios archivos (FDZLauncherUpdater-CheckOnly-N.log),
+        // así no empuja fuera de la rotación el log de la instalación (FDZLauncherUpdater-N.log). Antes se leía m_checkOnly
+        // sin haberse asignado todavía, y los dos tipos compartían los mismos archivos.
+        static const QString baseLogFile =
+            BuildConfig.LAUNCHER_NAME + "Updater" + (parser.isSet("check-only") ? "-CheckOnly" : "") + "-%0.log";
         static const QString logBase = FS::PathCombine(m_dataPath, "logs", baseLogFile);
 
-        if (FS::ensureFolderPathExists("logs")) {  // enough history to track both launches of the updater during a portable install
+        // También se ensuciaba la carpeta de trabajo con un "logs" vacío: la rotación va en la carpeta de logs de los datos
+        if (FS::ensureFolderPathExists(FS::PathCombine(m_dataPath, "logs"))) {  // enough history to track both launches of the updater during a portable install
             FS::move(logBase.arg(1), logBase.arg(2));
             FS::move(logBase.arg(0), logBase.arg(1));
         }
@@ -326,29 +351,10 @@ PrismUpdaterApp::PrismUpdaterApp(int& argc, char** argv) : QApplication(argc, ar
     m_selectUI = parser.isSet("select-ui");
     m_allowDowngrade = parser.isSet("allow-downgrade");
 
-    auto version = parser.value("prism-version");
-    if (!version.isEmpty()) {
-        if (version.contains('-')) {
-            auto index = version.indexOf('-');
-            m_prsimVersionChannel = version.mid(index + 1);
-            version = version.left(index);
-        } else {
-            m_prsimVersionChannel = "stable";
-        }
-        auto version_parts = version.split('.');
-        m_prismVersionMajor = version_parts.takeFirst().toInt();
-        m_prismVersionMinor = version_parts.takeFirst().toInt();
-        if (!version_parts.isEmpty())
-            m_prismVersionPatch = version_parts.takeFirst().toInt();
-        else
-            m_prismVersionPatch = 0;
-        if (!version_parts.isEmpty())
-            m_prismVersionDownstream = version_parts.takeFirst().toInt();
-        else
-            m_prismVersionDownstream = 0;
-    }
-
-    m_allowPreRelease = parser.isSet("pre-release");
+    // FDZ Launcher: el launcher pasa su versión exacta, la misma que ve el jugador ("1.0.1" o "1.1.0-beta.1").
+    // Si no la pasa, run() se la pregunta al ejecutable con --version.
+    m_prismVersion = parser.value("fdzlauncher-version").trimmed();
+    // --pre-release se sigue aceptando para no romper llamadas antiguas, pero ya no hace nada: siempre se consideran ambas.
 
     auto marker_file_path = QDir(m_rootPath).absoluteFilePath(".prism_launcher_updater_unpack.marker");
     auto marker_file = QFileInfo(marker_file_path);
@@ -414,7 +420,11 @@ void PrismUpdaterApp::run()
         return exit(0);
     }
 
-    if (!loadPrismVersionFromExe(m_prismExecutable)) {
+    if (!m_prismVersion.isEmpty()) {
+        // versión recibida del launcher con --fdzlauncher-version
+        m_prismBinaryName = BuildConfig.LAUNCHER_APP_BINARY_NAME;
+        m_prismGitCommit = BuildConfig.GIT_COMMIT;
+    } else if (!loadPrismVersionFromExe(m_prismExecutable)) {
         m_prismVersion = BuildConfig.printableVersionString();
         m_prismVersionMajor = BuildConfig.VERSION_MAJOR;
         m_prismVersionMinor = BuildConfig.VERSION_MINOR;
@@ -433,9 +443,10 @@ void PrismUpdaterApp::run()
     qDebug() << "Version channel:" << m_prsimVersionChannel;
     qDebug() << "Git Commit:" << m_prismGitCommit;
 
-    auto latest = getLatestRelease();
-    qDebug() << "Latest release" << latest.version;
-    auto need_update = needUpdate(latest);
+    auto latest = pickUpdate();
+    qDebug() << "Installed version:" << m_prismVersion;
+    qDebug() << "Update candidate:" << (latest.isValid() ? latest.tag_name : QStringLiteral("none")) << "pre-release:" << latest.prerelease;
+    auto need_update = latest.isValid();
 
     if (m_checkOnly) {
         if (need_update) {
@@ -443,6 +454,7 @@ void PrismUpdaterApp::run()
             stdOutStream << "Name: " << latest.name << "\n";
             stdOutStream << "Version: " << latest.tag_name << "\n";
             stdOutStream << "TimeStamp: " << latest.created_at.toString(Qt::ISODate) << "\n";
+            stdOutStream << "Prerelease: " << (latest.prerelease ? "true" : "false") << "\n";
             stdOutStream << latest.body << "\n";
             stdOutStream.flush();
 
@@ -466,6 +478,9 @@ void PrismUpdaterApp::run()
 
     if (need_update || m_forceUpdate || !m_userSelectedVersion.isEmpty()) {
         GitHubRelease update_release = latest;
+        if (!update_release.isValid()) {
+            update_release = getLatestRelease(false);  // --force sin versión nueva: la última normal
+        }
         if (!m_userSelectedVersion.isEmpty()) {
             bool found = false;
             for (auto rls : m_releases) {
@@ -477,14 +492,14 @@ void PrismUpdaterApp::run()
             }
             if (!found) {
                 showFatalErrorMessage(
-                    "No release for version!",
-                    QString("Can not find a github release for specified version %1").arg(m_userSelectedVersion.toString()));
+                    tr("No release for version!"),
+                    tr("Can not find a github release for specified version %1").arg(m_userSelectedVersion.toString()));
                 return;
             }
         } else if (m_selectUI) {
             update_release = selectRelease();
             if (!update_release.isValid()) {
-                showFatalErrorMessage("No version selected.", "No version was selected.");
+                showFatalErrorMessage(tr("No version selected."), tr("No version was selected."));
                 return;
             }
         }
@@ -735,53 +750,165 @@ void PrismUpdaterApp::performUpdate(const GitHubRelease& release)
 {
     m_install_release = release;
     qDebug() << "Updating to" << release.tag_name;
+
+    // Lo único que ve el jugador: "Actualizando a la versión X..." con una barra
+    m_progressDialog = std::make_unique<UpdateProgressDialog>(release.tag_name);
+
+    while (true) {
+        QString error;
+        if (installRelease(release, &error)) {
+            return;  // el instalador o el desempaquetado siguen por su cuenta
+        }
+        logUpdate(QStringLiteral("Update to %1 failed: %2").arg(release.tag_name, error));
+        qCritical() << "Update to" << release.tag_name << "failed:" << error;
+
+        // Un fallo que se le muestra al jugador no activa el freno anti-bucle: en el próximo inicio se vuelve a intentar
+        QSettings guardCfg(QDir(m_dataPath).absoluteFilePath("fdzlauncher_update.cfg"), QSettings::IniFormat);
+        UpdateGuard::recordFailure(guardCfg);
+
+        if (!askRetry(release.tag_name, error)) {
+            // "Jugar con la versión actual". La actualización se vuelve a intentar en el próximo inicio.
+            launchCurrentVersion();
+            return;
+        }
+    }
+}
+
+bool PrismUpdaterApp::installRelease(const GitHubRelease& release, QString* error)
+{
     auto valid_assets = validReleaseArtifacts(release);
     qDebug() << "valid release assets:" << valid_assets;
 
     GitHubReleaseAsset selected_asset;
     if (valid_assets.isEmpty()) {
-        return showFatalErrorMessage(
-            tr("No Valid Release Assets"),
-            tr("Github release %1 has no valid assets for this platform: %2")
-                .arg(release.tag_name)
-                .arg(tr("%1 portable: %2").arg(BuildConfig.BUILD_ARTIFACT).arg(m_isPortable ? tr("yes") : tr("no"))));
-    } else if (valid_assets.length() > 1) {
+        *error = tr("Github release %1 has no valid assets for this platform: %2")
+                     .arg(release.tag_name)
+                     .arg(tr("%1 portable: %2").arg(BuildConfig.BUILD_ARTIFACT).arg(m_isPortable ? tr("yes") : tr("no")));
+        return false;
+    } else if (valid_assets.length() > 1 && m_selectUI) {
         selected_asset = selectAsset(valid_assets);
     } else {
-        selected_asset = valid_assets.takeFirst();
+        if (valid_assets.length() > 1) {
+            qWarning() << "More than one valid asset; using the first one:" << valid_assets.first().name;
+        }
+        selected_asset = valid_assets.first();
     }
 
     if (!selected_asset.isValid()) {
-        return showFatalErrorMessage(tr("No version selected."), tr("No version was selected."));
+        *error = tr("No version was selected.");
+        return false;
     }
 
     qDebug() << "will install" << selected_asset;
-    auto file = downloadAsset(selected_asset);
+    m_progressDialog->showDownloading();
+    QString downloadError;
+    auto file = downloadAsset(selected_asset, &downloadError);
 
     if (!file.exists()) {
-        return showFatalErrorMessage(tr("Failed to Download"), tr("Failed to download the selected asset."));
+        *error = tr("Failed to download the selected asset.") + QStringLiteral("\n") + downloadError;
+        return false;
     }
 
-    performInstall(file);
+    return performInstall(file, error);
 }
 
-QFileInfo PrismUpdaterApp::downloadAsset(const GitHubReleaseAsset& asset)
+bool PrismUpdaterApp::askRetry(const QString& version, const QString& reason)
+{
+    m_progressDialog->hide();
+
+    QMessageBox box(QMessageBox::Warning, BuildConfig.LAUNCHER_DISPLAYNAME,
+                    tr("The update to version %1 could not be completed.").arg(version));
+    box.setInformativeText(tr("You can try again or keep playing with the current version. The update will be tried again the next time "
+                              "you open the launcher."));
+    box.setDetailedText(reason);
+    auto retry = box.addButton(tr("Retry"), QMessageBox::AcceptRole);
+    auto play = box.addButton(tr("Play with the current version"), QMessageBox::RejectRole);
+    box.setDefaultButton(retry);
+    box.setEscapeButton(play);
+    box.setMinimumWidth(460);
+    box.exec();
+    return box.clickedButton() == retry;
+}
+
+void PrismUpdaterApp::launchCurrentVersion()
+{
+    logUpdate(QStringLiteral("Starting the current version without updating"));
+    QProcess proc;
+    auto env = QProcessEnvironment::systemEnvironment();
+#if defined Q_OS_WIN32
+    env.insert("__COMPAT_LAYER", "RUNASINVOKER");
+#endif
+    // Para que el launcher no vuelva a intentar la misma actualización en esta sesión
+    env.insert("FDZLAUNCHER_SKIP_UPDATE_CHECK", "1");
+    proc.setProcessEnvironment(env);
+    proc.setProgram(m_prismExecutable);
+    if (!proc.startDetached()) {
+        qCritical() << "Failed to start the launcher:" << proc.errorString();
+        return showFatalErrorMessage(tr("Update Aborted"), tr("Failed to launch '%1' %2").arg(m_prismExecutable).arg(proc.errorString()));
+    }
+    exit(0);
+}
+
+QFileInfo PrismUpdaterApp::downloadAsset(const GitHubReleaseAsset& asset, QString* error)
 {
     auto temp_dir = QDir::tempPath();
     auto file_url = QUrl(asset.browser_download_url);
     auto out_file_path = FS::PathCombine(temp_dir, file_url.fileName());
 
+    auto fail = [&](const QString& reason) {
+        qCritical() << "Download of" << asset.name << "failed:" << reason;
+        QFile::remove(out_file_path);  // nunca se deja un archivo dudoso donde se pueda ejecutar
+        if (error) {
+            *error = reason;
+        }
+        return QFileInfo();
+    };
+
+    // Un archivo de un intento anterior no debe confundirse con el de este
+    QFile::remove(out_file_path);
+
     qDebug() << "downloading" << file_url << "to" << out_file_path;
     auto download = Net::Download::makeFile(file_url, out_file_path);
     download->setNetwork(m_network.get());
-    auto progress_dialog = ProgressDialog();
-    progress_dialog.adjustSize();
 
-    progress_dialog.execWithTask(download.get());
+    // Si GitHub publica el hash del archivo ("sha256:<hex>"), la descarga se valida mientras se escribe
+    static const QRegularExpression s_sha256Hex("^[0-9a-fA-F]{64}$");
+    if (asset.digest.startsWith("sha256:", Qt::CaseInsensitive) && s_sha256Hex.match(asset.digest.mid(7)).hasMatch()) {
+        qDebug() << "verifying download against" << asset.digest;
+        download->addValidator(new Net::ChecksumValidator(QCryptographicHash::Sha256, asset.digest.mid(7)));
+    } else {
+        qWarning() << "GitHub did not provide a SHA-256 digest for" << asset.name << "(digest:" << asset.digest << "); only the size is checked";
+    }
 
-    qDebug() << "download complete";
+    // Se espera a que termine con la ventana de progreso del actualizador visible
+    if (!m_progressDialog) {
+        m_progressDialog = std::make_unique<UpdateProgressDialog>(m_install_release.tag_name);
+    }
+    QEventLoop loop;
+    bool downloaded = false;
+    connect(download.get(), &Task::progress, m_progressDialog.get(), &UpdateProgressDialog::setDownloadProgress);
+    connect(download.get(), &Task::succeeded, &loop, [&] {
+        downloaded = true;
+        loop.quit();
+    });
+    connect(download.get(), &Task::failed, &loop, [&](QString) { loop.quit(); });
+    connect(download.get(), &Task::aborted, &loop, [&] { loop.quit(); });
+    QMetaObject::invokeMethod(download.get(), &Task::start, Qt::QueuedConnection);
+    loop.exec();
+    if (!downloaded) {
+        return fail(download->failReason());
+    }
 
     QFileInfo out_file(out_file_path);
+    if (!out_file.exists()) {
+        return fail(QStringLiteral("the downloaded file does not exist"));
+    }
+    // Tamaño: un archivo cortado o distinto del que publicó GitHub no se ejecuta
+    if (asset.size > 0 && out_file.size() != asset.size) {
+        return fail(QStringLiteral("wrong size: expected %1 bytes, got %2").arg(asset.size).arg(out_file.size()));
+    }
+
+    qDebug() << "download complete and verified";
     return out_file;
 }
 
@@ -854,7 +981,7 @@ bool write_lock_file(const QString& path, QDateTime timestamp, QString from, QSt
     return true;
 }
 
-void PrismUpdaterApp::performInstall(QFileInfo file)
+bool PrismUpdaterApp::performInstall(QFileInfo file, QString* error)
 {
     qDebug() << "starting install";
     auto update_lock_path = FS::PathCombine(m_dataPath, ".prism_launcher_update.lock");
@@ -893,7 +1020,8 @@ void PrismUpdaterApp::performInstall(QFileInfo file)
             case QMessageBox::RejectRole:
                 [[fallthrough]];
             default:
-                return showFatalErrorMessage(tr("Update Aborted"), tr("The update attempt was aborted"));
+                showFatalErrorMessage(tr("Update Aborted"), tr("The update attempt was aborted"));
+                return true;  // ya se pidió salir
         }
     }
     clearUpdateLog();
@@ -905,20 +1033,43 @@ void PrismUpdaterApp::performInstall(QFileInfo file)
     if (m_isPortable || file.fileName().endsWith(".zip") || file.fileName().endsWith(".tar.gz")) {
         write_lock_file(update_lock_path, QDateTime::currentDateTime(), m_prismVersion, m_install_release.tag_name, m_rootPath, m_dataPath);
         logUpdate(tr("Updating portable install at %1").arg(m_rootPath));
+        m_progressDialog->hide();  // el desempaquetado muestra sus propias ventanas de avance
         unpackAndInstall(file);
-    } else {
-        logUpdate(tr("Running installer file at %1").arg(file.absoluteFilePath()));
-        QProcess proc = QProcess();
-#if defined Q_OS_WIN
-        auto env = QProcessEnvironment::systemEnvironment();
-        env.insert("__COMPAT_LAYER", "RUNASINVOKER");
-        proc.setProcessEnvironment(env);
-#endif
-        proc.setProgram(file.absoluteFilePath());
-        bool result = proc.startDetached();
-        logUpdate(tr("Process start result: %1").arg(result ? tr("yes") : tr("no")));
-        exit(result ? 0 : 1);
+        return true;
     }
+
+    logUpdate(tr("Running installer file at %1").arg(file.absoluteFilePath()));
+    QProcess proc = QProcess();
+#if defined Q_OS_WIN
+    auto env = QProcessEnvironment::systemEnvironment();
+    env.insert("__COMPAT_LAYER", "RUNASINVOKER");
+    proc.setProcessEnvironment(env);
+#endif
+    proc.setProgram(file.absoluteFilePath());
+    // Instalación silenciosa. /FDZUPDATE hace que el instalador conserve las opciones del jugador, omita el runtime de
+    // Visual Studio y vuelva a abrir el launcher al terminar (solo se pasa desde aquí, nunca en una instalación manual).
+    proc.setArguments({ "/S", "/FDZUPDATE" });
+
+    // Freno anti-bucle: se anota que se va a lanzar el instalador para esta versión. Si tras reiniciar sigue instalada una
+    // versión más vieja, el launcher no la fuerza otra vez (ver UpdateGuard.h). Un fallo mostrado al jugador borra la anotación.
+    {
+        QSettings guardCfg(QDir(m_dataPath).absoluteFilePath("fdzlauncher_update.cfg"), QSettings::IniFormat);
+        UpdateGuard::recordInstallStart(guardCfg, m_install_release.tag_name);
+    }
+    bool result = proc.startDetached();
+    logUpdate(tr("Process start result: %1").arg(result ? tr("yes") : tr("no")));
+    if (!result) {
+        *error = tr("The installer could not be started: %1").arg(proc.errorString());
+        return false;
+    }
+
+    // El instalador cierra este programa en cuanto empieza a reemplazar archivos. Si pasa mucho tiempo y sigue vivo, no avanzó.
+    m_progressDialog->showInstalling();
+    QEventLoop loop;
+    QTimer::singleShot(kInstallerWaitMs, &loop, &QEventLoop::quit);
+    loop.exec();
+    *error = tr("The installer did not finish in time.");
+    return false;
 }
 
 void PrismUpdaterApp::unpackAndInstall(QFileInfo archive)
@@ -1062,7 +1213,7 @@ std::optional<QDir> PrismUpdaterApp::unpackArchive(QFileInfo archive)
         logUpdate(tr("Extracted the following to \"%1\":\n  %2").arg(tmp_extract_dir.absolutePath()).arg(result->join("\n  ")));
     } else {
         logUpdate(tr("Failed to extract %1 to %2").arg(archive.absoluteFilePath()).arg(tmp_extract_dir.absolutePath()));
-        showFatalErrorMessage("Failed to extract archive",
+        showFatalErrorMessage(tr("Failed to extract archive"),
                               tr("Failed to extract %1 to %2").arg(archive.absoluteFilePath()).arg(tmp_extract_dir.absolutePath()));
         return std::nullopt;
     }
@@ -1157,13 +1308,11 @@ void PrismUpdaterApp::downloadReleasePage(const QString& api_url, int page)
     });
     download->addHeaderProxy(std::move(github_api_headers));
 
-    connect(download.get(), &Net::Download::succeeded, this, [this, response, per_page, api_url, page]() {
-        int num_found = parseReleasePage(response);
-        if (!(num_found < per_page)) {  // there may be more, fetch next page
-            downloadReleasePage(api_url, page + 1);
-        } else {
-            run();
-        }
+    // FDZ Launcher: solo se pide la primera página (las 30 Releases más recientes). Basta para encontrar la última normal y la última
+    // pre-release, y evita gastar el límite de la API de GitHub (60 consultas por hora sin autenticar) en cada inicio.
+    connect(download.get(), &Net::Download::succeeded, this, [this, response]() {
+        parseReleasePage(response);
+        run();
     });
     connect(download.get(), &Net::Download::failed, this, &PrismUpdaterApp::downloadError);
 
@@ -1211,6 +1360,7 @@ int PrismUpdaterApp::parseReleasePage(const QByteArray* response)
                 asset.created_at = QDateTime::fromString(Json::requireString(asset_obj, "created_at"), Qt::ISODate);
                 asset.updated_at = QDateTime::fromString(Json::requireString(asset_obj, "updated_at"), Qt::ISODate);
                 asset.browser_download_url = Json::requireString(asset_obj, "browser_download_url");
+                asset.digest = asset_obj["digest"].toString();  // null en Releases antiguas; entonces queda vacío
                 release.assets.append(asset);
             }
             m_releases.append(release);
@@ -1224,13 +1374,11 @@ int PrismUpdaterApp::parseReleasePage(const QByteArray* response)
     return num_releases;
 }
 
-GitHubRelease PrismUpdaterApp::getLatestRelease()
+GitHubRelease PrismUpdaterApp::getLatestRelease(bool preRelease)
 {
     GitHubRelease latest;
     for (auto release : m_releases) {
-        if (release.draft)
-            continue;
-        if (release.prerelease && !m_allowPreRelease)
+        if (release.draft || release.prerelease != preRelease)
             continue;
         if (!latest.isValid() || (release.version > latest.version)) {
             latest = release;
@@ -1239,10 +1387,24 @@ GitHubRelease PrismUpdaterApp::getLatestRelease()
     return latest;
 }
 
+GitHubRelease PrismUpdaterApp::pickUpdate()
+{
+    // Primero la última versión normal: si es más nueva que la instalada, es la que toca (y es obligatoria).
+    // Solo si no hay ninguna normal pendiente se mira la última pre-release (opcional).
+    // Una pre-release más nueva nunca tapa a una normal pendiente.
+    if (auto stable = getLatestRelease(false); stable.isValid() && needUpdate(stable)) {
+        return stable;
+    }
+    if (auto pre = getLatestRelease(true); pre.isValid() && needUpdate(pre)) {
+        return pre;
+    }
+    return {};
+}
+
 bool PrismUpdaterApp::needUpdate(const GitHubRelease& release)
 {
-    auto current_ver = Version(QString("%1.%2.%3.%4").arg(m_prismVersionMajor).arg(m_prismVersionMinor).arg(m_prismVersionPatch).arg(m_prismVersionDownstream));
-    return current_ver < release.version;
+    // Se compara la versión completa tal cual (con su sufijo de pre-release, si lo tiene): 1.1.0-beta.1 < 1.1.0
+    return Version(m_prismVersion) < release.version;
 }
 
 void PrismUpdaterApp::downloadError(QString reason)

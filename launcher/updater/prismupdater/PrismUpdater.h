@@ -45,6 +45,8 @@
 
 #include "GitHubRelease.h"
 
+class UpdateProgressDialog;
+
 class PrismUpdaterApp : public QApplication {
     Q_OBJECT
    public:
@@ -67,7 +69,8 @@ class PrismUpdaterApp : public QApplication {
 
     bool needUpdate(const GitHubRelease& release);
 
-    GitHubRelease getLatestRelease();
+    GitHubRelease getLatestRelease(bool preRelease);
+    GitHubRelease pickUpdate();
     GitHubRelease selectRelease();
     QList<GitHubRelease> newerReleases();
     QList<GitHubRelease> nonDraftReleases();
@@ -77,12 +80,16 @@ class PrismUpdaterApp : public QApplication {
     QList<GitHubReleaseAsset> validReleaseArtifacts(const GitHubRelease& release);
     GitHubReleaseAsset selectAsset(const QList<GitHubReleaseAsset>& assets);
     void performUpdate(const GitHubRelease& release);
-    void performInstall(QFileInfo file);
+    bool performInstall(QFileInfo file, QString* error);
+    bool installRelease(const GitHubRelease& release, QString* error);
+    bool askRetry(const QString& version, const QString& reason);
+    void launchCurrentVersion();
     void unpackAndInstall(QFileInfo file);
     void backupAppDir();
     std::optional<QDir> unpackArchive(QFileInfo file);
 
-    QFileInfo downloadAsset(const GitHubReleaseAsset& asset);
+    /// Descarga y verifica el archivo (tamaño y, si GitHub lo publica, SHA-256). Devuelve un QFileInfo que no existe si falló.
+    QFileInfo downloadAsset(const GitHubReleaseAsset& asset, QString* error = nullptr);
     bool callAppImageUpdate();
 
     void moveAndFinishUpdate(QDir target);
@@ -112,7 +119,6 @@ class PrismUpdaterApp : public QApplication {
     bool m_printOnly;
     bool m_selectUI;
     bool m_allowDowngrade;
-    bool m_allowPreRelease;
 
     QString m_updateLogPath;
 
@@ -126,6 +132,7 @@ class PrismUpdaterApp : public QApplication {
     QString m_prismGitCommit;
 
     GitHubRelease m_install_release;
+    std::unique_ptr<UpdateProgressDialog> m_progressDialog;
 
     Status m_status = Status::Starting;
     std::unique_ptr<QNetworkAccessManager> m_network;

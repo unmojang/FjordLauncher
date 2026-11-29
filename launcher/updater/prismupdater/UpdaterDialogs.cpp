@@ -24,8 +24,12 @@
 
 #include "ui_SelectReleaseDialog.h"
 
+#include <QCloseEvent>
+#include <QCoreApplication>
 #include <QPushButton>
+#include <QVBoxLayout>
 #include <QTextBrowser>
+#include "BuildConfig.h"
 #include "Markdown.h"
 #include "StringUtils.h"
 
@@ -171,3 +175,54 @@ void SelectReleaseAssetDialog::selectionChanged(QTreeWidgetItem* current, QTreeW
     GitHubReleaseAsset asset = getAsset(current);
     m_selectedAsset = asset;
 }
+
+UpdateProgressDialog::UpdateProgressDialog(const QString& version, QWidget* parent)
+    : QDialog(parent, Qt::Dialog | Qt::CustomizeWindowHint | Qt::WindowTitleHint), m_version(version)
+{
+    setWindowTitle(BuildConfig.LAUNCHER_DISPLAYNAME);
+    setModal(false);
+    setMinimumWidth(420);
+
+    auto layout = new QVBoxLayout(this);
+    layout->setContentsMargins(20, 20, 20, 20);
+    layout->setSpacing(12);
+    m_label = new QLabel(this);
+    m_bar = new QProgressBar(this);
+    layout->addWidget(m_label);
+    layout->addWidget(m_bar);
+
+    showDownloading();
+}
+
+void UpdateProgressDialog::showDownloading()
+{
+    m_label->setText(tr("Updating to version %1...").arg(m_version));
+    m_bar->setRange(0, 100);
+    m_bar->setValue(0);
+    show();
+    QCoreApplication::processEvents();
+}
+
+void UpdateProgressDialog::setDownloadProgress(qint64 current, qint64 total)
+{
+    if (total > 0) {
+        m_bar->setRange(0, 100);
+        m_bar->setValue(static_cast<int>(current * 100 / total));
+    }
+}
+
+void UpdateProgressDialog::showInstalling()
+{
+    m_label->setText(tr("Installing version %1...").arg(m_version));
+    m_bar->setRange(0, 0);  // indeterminada
+    show();
+    QCoreApplication::processEvents();
+}
+
+// No hay botones y Esc / la X no cierran la ventana: solo se va cuando termina la actualización
+void UpdateProgressDialog::closeEvent(QCloseEvent* event)
+{
+    event->ignore();
+}
+
+void UpdateProgressDialog::reject() {}

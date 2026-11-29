@@ -34,10 +34,12 @@ struct GitHubReleaseAsset {
     QString name;
     QString label;
     QString content_type;
-    int size;
+    int size = 0;
     QDateTime created_at;
     QDateTime updated_at;
     QString browser_download_url;
+    /// Hash que publica la API de GitHub, con la forma "sha256:<hex>". Vacío si la API no lo entrega.
+    QString digest;
 
     bool isValid() { return id > 0; }
 };

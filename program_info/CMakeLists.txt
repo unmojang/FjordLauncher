@@ -12,7 +12,7 @@ set(Launcher_CommonName "FDZLauncher")
 set(Launcher_DisplayName "FDZ Launcher")
 set(Launcher_AppID "cl.fdzuniga.FDZLauncher")
 set(Launcher_Domain "fdzuniga.cl")
-set(Launcher_Git "https://github.com/JotaEle245/FDZLauncher")
+set(Launcher_Git "https://github.com/frankodiazDev/FDZLauncher")
 
 set(Launcher_Name "${Launcher_CommonName}" PARENT_SCOPE)
 set(Launcher_DisplayName "${Launcher_DisplayName}" PARENT_SCOPE)
@@ -57,6 +57,10 @@ if(MSVC)
     set(Launcher_MSVC_Redist_NSIS_Section [=[
 !ifdef haveNScurl
 Section "Visual Studio Runtime"
+    ; FDZ Launcher: en una actualización del actualizador no se vuelve a descargar ni instalar el runtime
+    ${If} $FdzUpdate == 1
+        Return
+    ${EndIf}
     Var /GLOBAL vc_redist_exe
     ${If} ${IsNativeARM64}
         StrCpy $vc_redist_exe "vc_redist.arm64.exe"

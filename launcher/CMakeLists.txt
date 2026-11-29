@@ -765,8 +765,6 @@ endif()
 
 SET(LAUNCHER_SOURCES
     # FDZ Launcher: ventana principal para jugadores
-    fdz/translations/FdzTranslations.h
-    fdz/translations/FdzTranslations.cpp
     fdz/ui/FdzMainWindow.h
     fdz/ui/FdzMainWindow.cpp
     fdz/ui/FdzPalette.h
@@ -1229,7 +1227,6 @@ qt_add_resources(LAUNCHER_RESOURCES
     resources/flat_white/flat_white.qrc
     resources/documents/documents.qrc
     resources/shaders/shaders.qrc
-    fdz/translations/fdz_translations.qrc
     "${CMAKE_CURRENT_BINARY_DIR}/../${Launcher_Branding_LogoQRC}"
 )
 
@@ -1258,6 +1255,17 @@ endif()
 ####### Targets ########
 
 # Add executable
+# FDZ Launcher: español incluido en el ejecutable (ver fdz/translations/README.md). Lo usan el launcher y el actualizador,
+# que es un programa aparte; por eso es una librería propia y no parte de Launcher_logic.
+qt_add_resources(FDZ_TRANSLATION_RESOURCES fdz/translations/fdz_translations.qrc)
+add_library(fdz_translations STATIC
+    fdz/translations/FdzTranslations.h
+    fdz/translations/FdzTranslations.cpp
+    ${FDZ_TRANSLATION_RESOURCES}
+)
+target_include_directories(fdz_translations PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(fdz_translations Qt${QT_VERSION_MAJOR}::Core)
+
 add_library(Launcher_logic STATIC ${LOGIC_SOURCES} ${LAUNCHER_SOURCES} ${LAUNCHER_UI} ${LAUNCHER_RESOURCES})
 target_include_directories(Launcher_logic PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_compile_definitions(Launcher_logic PUBLIC LAUNCHER_APPLICATION)
@@ -1267,6 +1275,7 @@ if(${Launcher_USE_PCH})
 endif()
 
 target_link_libraries(Launcher_logic
+    fdz_translations
     Launcher_murmur2
     nbt++
     ${ZLIB_LIBRARIES}
@@ -1380,6 +1389,9 @@ if(Launcher_BUILD_UPDATER)
     # Updater
     add_library(prism_updater_logic STATIC ${PRISMUPDATER_SOURCES} ${TASKS_SOURCES} ${PRISMUPDATER_UI})
     target_include_directories(prism_updater_logic PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+
+    # FDZ Launcher: fdzlauncher_updater.exe es un programa aparte y también muestra ventanas; lleva el mismo español incluido
+    target_link_libraries(prism_updater_logic fdz_translations)
 
     if(${Launcher_USE_PCH})
         target_precompile_headers(prism_updater_logic PRIVATE ${PRECOMPILED_HEADERS})

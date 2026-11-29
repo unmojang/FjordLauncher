@@ -59,6 +59,8 @@ Config::Config()
     VERSION_MINOR = @Launcher_VERSION_MINOR@;
     VERSION_PATCH = @Launcher_VERSION_PATCH@;
     VERSION_DOWNSTREAM = @Launcher_VERSION_DOWNSTREAM@;
+    VERSION_STRING = "@Launcher_VERSION_STRING@";
+    VERSION_IS_RELEASE = @Launcher_VERSION_IS_RELEASE@;
 
     BUILD_PLATFORM = "@Launcher_BUILD_PLATFORM@";
     BUILD_ARTIFACT = "@Launcher_BUILD_ARTIFACT@";
@@ -129,12 +131,17 @@ Config::Config()
 
 QString Config::versionString() const
 {
-    return QString("%1.%2.%3.%4").arg(VERSION_MAJOR).arg(VERSION_MINOR).arg(VERSION_PATCH).arg(VERSION_DOWNSTREAM);
+    return VERSION_STRING;
 }
 
 QString Config::printableVersionString() const
 {
     QString vstr = versionString();
+
+    // Build de Release: la versión es exactamente la del tag, sin canal ni commit. El actualizador la compara tal cual.
+    if (VERSION_IS_RELEASE) {
+        return vstr;
+    }
 
     // If the build is not a main release, append the channel
     if (VERSION_CHANNEL != "stable" && GIT_TAG != vstr) {
