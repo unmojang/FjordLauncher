@@ -77,7 +77,13 @@ PrismExternalUpdater::PrismExternalUpdater(QWidget* parent, const QString& appDi
             [this] { failCheck(tr("The update check took more than %1 seconds.").arg(kCheckTimeoutMs / 1000)); });
 
     // FDZ Launcher: se busca versión nueva en cada inicio. auto_check, update_interval y last_check del cfg ya no se usan.
-    QTimer::singleShot(0, this, [this] { checkForUpdates(false); });
+    // Excepción: si el jugador eligió "Jugar con la versión actual" tras un fallo, el actualizador abre el launcher con esta variable
+    // y esa sesión no repite el intento (se vuelve a intentar en el próximo inicio).
+    if (qEnvironmentVariableIsSet("FDZLAUNCHER_SKIP_UPDATE_CHECK")) {
+        qInfo() << "FDZLAUNCHER_SKIP_UPDATE_CHECK is set: not checking for updates in this session";
+    } else {
+        QTimer::singleShot(0, this, [this] { checkForUpdates(false); });
+    }
 }
 
 PrismExternalUpdater::~PrismExternalUpdater()

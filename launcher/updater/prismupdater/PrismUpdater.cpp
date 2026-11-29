@@ -60,6 +60,14 @@ namespace fs = std::filesystem;
 
 #include "MMCZip.h"
 
+#include <QEventLoop>
+#include <QTimer>
+
+namespace {
+// Tiempo máximo que se espera a que el instalador cierre al actualizador. Lo hace a los pocos segundos de arrancar.
+constexpr int kInstallerWaitMs = 90000;
+}  // namespace
+
 /** output to the log file */
 void appDebugOutput(QtMsgType type, const QMessageLogContext& context, const QString& msg)
 {
@@ -729,36 +737,99 @@ void PrismUpdaterApp::performUpdate(const GitHubRelease& release)
 {
     m_install_release = release;
     qDebug() << "Updating to" << release.tag_name;
+
+    // Lo único que ve el jugador: "Actualizando a la versión X..." con una barra
+    m_progressDialog = std::make_unique<UpdateProgressDialog>(release.tag_name);
+
+    while (true) {
+        QString error;
+        if (installRelease(release, &error)) {
+            return;  // el instalador o el desempaquetado siguen por su cuenta
+        }
+        logUpdate(QStringLiteral("Update to %1 failed: %2").arg(release.tag_name, error));
+        qCritical() << "Update to" << release.tag_name << "failed:" << error;
+
+        if (!askRetry(release.tag_name, error)) {
+            // "Jugar con la versión actual". La actualización se vuelve a intentar en el próximo inicio.
+            launchCurrentVersion();
+            return;
+        }
+    }
+}
+
+bool PrismUpdaterApp::installRelease(const GitHubRelease& release, QString* error)
+{
     auto valid_assets = validReleaseArtifacts(release);
     qDebug() << "valid release assets:" << valid_assets;
 
     GitHubReleaseAsset selected_asset;
     if (valid_assets.isEmpty()) {
-        return showFatalErrorMessage(
-            tr("No Valid Release Assets"),
-            tr("Github release %1 has no valid assets for this platform: %2")
-                .arg(release.tag_name)
-                .arg(tr("%1 portable: %2").arg(BuildConfig.BUILD_ARTIFACT).arg(m_isPortable ? tr("yes") : tr("no"))));
-    } else if (valid_assets.length() > 1) {
+        *error = tr("Github release %1 has no valid assets for this platform: %2")
+                     .arg(release.tag_name)
+                     .arg(tr("%1 portable: %2").arg(BuildConfig.BUILD_ARTIFACT).arg(m_isPortable ? tr("yes") : tr("no")));
+        return false;
+    } else if (valid_assets.length() > 1 && m_selectUI) {
         selected_asset = selectAsset(valid_assets);
     } else {
-        selected_asset = valid_assets.takeFirst();
+        if (valid_assets.length() > 1) {
+            qWarning() << "More than one valid asset; using the first one:" << valid_assets.first().name;
+        }
+        selected_asset = valid_assets.first();
     }
 
     if (!selected_asset.isValid()) {
-        return showFatalErrorMessage(tr("No version selected."), tr("No version was selected."));
+        *error = tr("No version was selected.");
+        return false;
     }
 
     qDebug() << "will install" << selected_asset;
+    m_progressDialog->showDownloading();
     QString downloadError;
     auto file = downloadAsset(selected_asset, &downloadError);
 
     if (!file.exists()) {
-        logUpdate(QStringLiteral("Download failed: %1").arg(downloadError));
-        return showFatalErrorMessage(tr("Failed to Download"), tr("Failed to download the selected asset."));
+        *error = tr("Failed to download the selected asset.") + QStringLiteral("\n") + downloadError;
+        return false;
     }
 
-    performInstall(file);
+    return performInstall(file, error);
+}
+
+bool PrismUpdaterApp::askRetry(const QString& version, const QString& reason)
+{
+    m_progressDialog->hide();
+
+    QMessageBox box(QMessageBox::Warning, BuildConfig.LAUNCHER_DISPLAYNAME,
+                    tr("The update to version %1 could not be completed.").arg(version));
+    box.setInformativeText(tr("You can try again or keep playing with the current version. The update will be tried again the next time "
+                              "you open the launcher."));
+    box.setDetailedText(reason);
+    auto retry = box.addButton(tr("Retry"), QMessageBox::AcceptRole);
+    auto play = box.addButton(tr("Play with the current version"), QMessageBox::RejectRole);
+    box.setDefaultButton(retry);
+    box.setEscapeButton(play);
+    box.setMinimumWidth(460);
+    box.exec();
+    return box.clickedButton() == retry;
+}
+
+void PrismUpdaterApp::launchCurrentVersion()
+{
+    logUpdate(QStringLiteral("Starting the current version without updating"));
+    QProcess proc;
+    auto env = QProcessEnvironment::systemEnvironment();
+#if defined Q_OS_WIN32
+    env.insert("__COMPAT_LAYER", "RUNASINVOKER");
+#endif
+    // Para que el launcher no vuelva a intentar la misma actualización en esta sesión
+    env.insert("FDZLAUNCHER_SKIP_UPDATE_CHECK", "1");
+    proc.setProcessEnvironment(env);
+    proc.setProgram(m_prismExecutable);
+    if (!proc.startDetached()) {
+        qCritical() << "Failed to start the launcher:" << proc.errorString();
+        return showFatalErrorMessage(tr("Update Aborted"), tr("Failed to launch '%1' %2").arg(m_prismExecutable).arg(proc.errorString()));
+    }
+    exit(0);
 }
 
 QFileInfo PrismUpdaterApp::downloadAsset(const GitHubReleaseAsset& asset, QString* error)
@@ -792,11 +863,22 @@ QFileInfo PrismUpdaterApp::downloadAsset(const GitHubReleaseAsset& asset, QStrin
         qWarning() << "GitHub did not provide a SHA-256 digest for" << asset.name << "(digest:" << asset.digest << "); only the size is checked";
     }
 
-    auto progress_dialog = ProgressDialog();
-    progress_dialog.adjustSize();
-
-    auto result = progress_dialog.execWithTask(download.get());
-    if (result != QDialog::Accepted) {
+    // Se espera a que termine con la ventana de progreso del actualizador visible
+    if (!m_progressDialog) {
+        m_progressDialog = std::make_unique<UpdateProgressDialog>(m_install_release.tag_name);
+    }
+    QEventLoop loop;
+    bool downloaded = false;
+    connect(download.get(), &Task::progress, m_progressDialog.get(), &UpdateProgressDialog::setDownloadProgress);
+    connect(download.get(), &Task::succeeded, &loop, [&] {
+        downloaded = true;
+        loop.quit();
+    });
+    connect(download.get(), &Task::failed, &loop, [&](QString) { loop.quit(); });
+    connect(download.get(), &Task::aborted, &loop, [&] { loop.quit(); });
+    QMetaObject::invokeMethod(download.get(), &Task::start, Qt::QueuedConnection);
+    loop.exec();
+    if (!downloaded) {
         return fail(download->failReason());
     }
 
@@ -882,7 +964,7 @@ bool write_lock_file(const QString& path, QDateTime timestamp, QString from, QSt
     return true;
 }
 
-void PrismUpdaterApp::performInstall(QFileInfo file)
+bool PrismUpdaterApp::performInstall(QFileInfo file, QString* error)
 {
     qDebug() << "starting install";
     auto update_lock_path = FS::PathCombine(m_dataPath, ".prism_launcher_update.lock");
@@ -921,7 +1003,8 @@ void PrismUpdaterApp::performInstall(QFileInfo file)
             case QMessageBox::RejectRole:
                 [[fallthrough]];
             default:
-                return showFatalErrorMessage(tr("Update Aborted"), tr("The update attempt was aborted"));
+                showFatalErrorMessage(tr("Update Aborted"), tr("The update attempt was aborted"));
+                return true;  // ya se pidió salir
         }
     }
     clearUpdateLog();
@@ -933,20 +1016,36 @@ void PrismUpdaterApp::performInstall(QFileInfo file)
     if (m_isPortable || file.fileName().endsWith(".zip") || file.fileName().endsWith(".tar.gz")) {
         write_lock_file(update_lock_path, QDateTime::currentDateTime(), m_prismVersion, m_install_release.tag_name, m_rootPath, m_dataPath);
         logUpdate(tr("Updating portable install at %1").arg(m_rootPath));
+        m_progressDialog->hide();  // el desempaquetado muestra sus propias ventanas de avance
         unpackAndInstall(file);
-    } else {
-        logUpdate(tr("Running installer file at %1").arg(file.absoluteFilePath()));
-        QProcess proc = QProcess();
-#if defined Q_OS_WIN
-        auto env = QProcessEnvironment::systemEnvironment();
-        env.insert("__COMPAT_LAYER", "RUNASINVOKER");
-        proc.setProcessEnvironment(env);
-#endif
-        proc.setProgram(file.absoluteFilePath());
-        bool result = proc.startDetached();
-        logUpdate(tr("Process start result: %1").arg(result ? tr("yes") : tr("no")));
-        exit(result ? 0 : 1);
+        return true;
     }
+
+    logUpdate(tr("Running installer file at %1").arg(file.absoluteFilePath()));
+    QProcess proc = QProcess();
+#if defined Q_OS_WIN
+    auto env = QProcessEnvironment::systemEnvironment();
+    env.insert("__COMPAT_LAYER", "RUNASINVOKER");
+    proc.setProcessEnvironment(env);
+#endif
+    proc.setProgram(file.absoluteFilePath());
+    // Instalación silenciosa. /FDZUPDATE hace que el instalador conserve las opciones del jugador, omita el runtime de
+    // Visual Studio y vuelva a abrir el launcher al terminar (solo se pasa desde aquí, nunca en una instalación manual).
+    proc.setArguments({ "/S", "/FDZUPDATE" });
+    bool result = proc.startDetached();
+    logUpdate(tr("Process start result: %1").arg(result ? tr("yes") : tr("no")));
+    if (!result) {
+        *error = tr("The installer could not be started: %1").arg(proc.errorString());
+        return false;
+    }
+
+    // El instalador cierra este programa en cuanto empieza a reemplazar archivos. Si pasa mucho tiempo y sigue vivo, no avanzó.
+    m_progressDialog->showInstalling();
+    QEventLoop loop;
+    QTimer::singleShot(kInstallerWaitMs, &loop, &QEventLoop::quit);
+    loop.exec();
+    *error = tr("The installer did not finish in time.");
+    return false;
 }
 
 void PrismUpdaterApp::unpackAndInstall(QFileInfo archive)
