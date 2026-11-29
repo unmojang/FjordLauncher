@@ -29,7 +29,6 @@
 #include <QProgressDialog>
 #include <QSettings>
 #include <QTimer>
-#include <algorithm>
 #include <memory>
 
 #include "StringUtils.h"
@@ -38,18 +37,26 @@
 
 #include "ui/dialogs/UpdateAvailableDialog.h"
 
+namespace {
+// Tiempo máximo que se espera al actualizador para saber si hay versión nueva. Pasado esto el launcher sigue como si no hubiera nada.
+constexpr int kCheckTimeoutMs = 8000;
+}  // namespace
+
 class PrismExternalUpdater::Private {
    public:
     QDir appDir;
     QDir dataDir;
-    QTimer updateTimer;
     bool allowBeta{};
-    bool autoCheck{};
-    double updateInterval{};
-    QDateTime lastCheck;
     std::unique_ptr<QSettings> settings;
 
     QWidget* parent{};
+
+    // Chequeo en curso (se hace sin bloquear la ventana)
+    QProcess* proc{};
+    QTimer timeout;
+    bool checking = false;
+    bool triggeredByUser = false;
+    std::unique_ptr<QProgressDialog> progress;
 };
 
 PrismExternalUpdater::PrismExternalUpdater(QWidget* parent, const QString& appDir, const QString& dataDir)
@@ -60,30 +67,24 @@ PrismExternalUpdater::PrismExternalUpdater(QWidget* parent, const QString& appDi
     auto settingsFile = priv->dataDir.absoluteFilePath("fdzlauncher_update.cfg");
     priv->settings = std::make_unique<QSettings>(settingsFile, QSettings::Format::IniFormat);
     priv->allowBeta = priv->settings->value("allow_beta", false).toBool();
-    priv->autoCheck = priv->settings->value("auto_check", true).toBool();
-    bool intervalOk = false;
-    // default once per day
-    priv->updateInterval = priv->settings->value("update_interval", 86400).toInt(&intervalOk);
-    if (!intervalOk) {
-        priv->updateInterval = 86400;
-    }
-    if (const auto lastCheck = priv->settings->value("last_check"); !lastCheck.isNull() && lastCheck.isValid()) {
-        priv->lastCheck = QDateTime::fromString(lastCheck.toString(), Qt::ISODate);
-    }
     priv->parent = parent;
-    connectTimer();
-    resetAutoCheckTimer();
-    if (priv->updateInterval == 0) {  // "On Launch"
-        checkForUpdates(false);
-    }
+
+    priv->timeout.setSingleShot(true);
+    connect(&priv->timeout, &QTimer::timeout, this,
+            [this] { failCheck(tr("The update check took more than %1 seconds.").arg(kCheckTimeoutMs / 1000)); });
+
+    // FDZ Launcher: se busca versión nueva en cada inicio. auto_check, update_interval y last_check del cfg ya no se usan.
+    QTimer::singleShot(0, this, [this] { checkForUpdates(false); });
 }
 
 PrismExternalUpdater::~PrismExternalUpdater()
 {
-    if (priv->updateTimer.isActive()) {
-        priv->updateTimer.stop();
+    priv->timeout.stop();
+    if (priv->proc) {
+        priv->proc->disconnect(this);
+        priv->proc->kill();
+        priv->proc->waitForFinished(1000);
     }
-    disconnectTimer();
     priv->settings->sync();
     delete priv;
 }
@@ -93,25 +94,42 @@ void PrismExternalUpdater::checkForUpdates()
     checkForUpdates(true);
 }
 
-void PrismExternalUpdater::checkForUpdates(bool triggeredByUser) const
+void PrismExternalUpdater::showCheckProgress()
 {
-    QProgressDialog progress(tr("Checking for updates..."), "", 0, 0, priv->parent);
-    progress.setMinimumDuration(0); // Appear immediately without waiting
-    progress.setCancelButton(nullptr);
-    progress.adjustSize();
-    if (triggeredByUser) {
-        progress.show();
+    if (priv->progress) {
+        return;
     }
-    QCoreApplication::processEvents();
+    priv->progress = std::make_unique<QProgressDialog>(tr("Checking for updates..."), "", 0, 0, priv->parent);
+    priv->progress->setMinimumDuration(0);  // Appear immediately without waiting
+    priv->progress->setCancelButton(nullptr);
+    priv->progress->adjustSize();
+    priv->progress->show();
+}
 
-    QProcess proc;
+void PrismExternalUpdater::checkForUpdates(bool triggeredByUser)
+{
+    if (priv->checking) {
+        // Ya hay un chequeo en curso; si ahora lo pidió el jugador, que vea el progreso y el resultado
+        if (triggeredByUser && !priv->triggeredByUser) {
+            priv->triggeredByUser = true;
+            showCheckProgress();
+        }
+        return;
+    }
+    priv->checking = true;
+    priv->triggeredByUser = triggeredByUser;
+    if (triggeredByUser) {
+        showCheckProgress();
+    }
+
     auto exeName = QStringLiteral("%1_updater").arg(BuildConfig.LAUNCHER_APP_BINARY_NAME);
+    auto proc = new QProcess(this);
 #ifdef Q_OS_WIN32
     exeName.append(".exe");
 
     auto env = QProcessEnvironment::systemEnvironment();
     env.insert("__COMPAT_LAYER", "RUNASINVOKER");
-    proc.setProcessEnvironment(env);
+    proc->setProcessEnvironment(env);
 #else
     exeName = QString("bin/%1").arg(exeName);
 #endif
@@ -121,72 +139,74 @@ void PrismExternalUpdater::checkForUpdates(bool triggeredByUser) const
         args.append("--pre-release");
     }
 
-    proc.start(priv->appDir.absoluteFilePath(exeName), args);
-    if (auto resultStart = proc.waitForStarted(5000); !resultStart) {
-        auto err = proc.error();
-        qDebug() << "Failed to start updater after 5 seconds."
-                 << "reason:" << err << proc.errorString();
-        auto msgBox =
-            QMessageBox(QMessageBox::Information, tr("Update Check Failed"),
-                        tr("Failed to start after 5 seconds\nReason: %1.").arg(proc.errorString()), QMessageBox::Ok, priv->parent);
+    priv->proc = proc;
+    connect(proc, &QProcess::errorOccurred, this, [this](QProcess::ProcessError error) {
+        // Solo interesa que no haya arrancado; el resto de errores llegan por finished()
+        if (error == QProcess::FailedToStart) {
+            failCheck(tr("Could not start the updater.\nReason: %1.").arg(priv->proc ? priv->proc->errorString() : QString()));
+        }
+    });
+    connect(proc, &QProcess::finished, this, &PrismExternalUpdater::finishCheck);
+
+    priv->timeout.start(kCheckTimeoutMs);
+    proc->start(priv->appDir.absoluteFilePath(exeName), args);
+}
+
+void PrismExternalUpdater::endCheck()
+{
+    priv->timeout.stop();
+    priv->checking = false;
+    priv->progress.reset();
+    if (priv->proc) {
+        priv->proc->disconnect(this);
+        priv->proc->deleteLater();
+        priv->proc = nullptr;
+    }
+}
+
+void PrismExternalUpdater::failCheck(const QString& reason)
+{
+    if (!priv->checking) {
+        return;
+    }
+    const bool triggeredByUser = priv->triggeredByUser;
+    qWarning() << "Update check failed:" << reason;
+    if (priv->proc) {
+        priv->proc->disconnect(this);
+        priv->proc->kill();
+    }
+    endCheck();
+
+    // En el inicio no se molesta al jugador: el launcher abre con la versión instalada y el motivo queda en el log.
+    if (triggeredByUser) {
+        auto msgBox = QMessageBox(QMessageBox::Information, tr("Update Check Failed"), reason, QMessageBox::Ok, priv->parent);
         msgBox.setMinimumWidth(460);
         msgBox.adjustSize();
         msgBox.exec();
-        priv->lastCheck = QDateTime::currentDateTime();
-        priv->settings->setValue("last_check", priv->lastCheck.toString(Qt::ISODate));
-        priv->settings->sync();
-        resetAutoCheckTimer();
+    }
+}
+
+void PrismExternalUpdater::finishCheck(int exitCode, QProcess::ExitStatus exitStatus)
+{
+    if (!priv->checking || !priv->proc) {
         return;
     }
-    QCoreApplication::processEvents();
+    const bool triggeredByUser = priv->triggeredByUser;
+    auto stdOutput = priv->proc->readAllStandardOutput();
+    auto stdError = priv->proc->readAllStandardError();
+    endCheck();
 
-    if (auto resultFinished = proc.waitForFinished(60000); !resultFinished) {
-        proc.kill();
-        auto err = proc.error();
-        auto output = proc.readAll();
-        qDebug() << "Updater failed to close after 60 seconds."
-                 << "reason:" << err << proc.errorString();
-        auto msgBox =
-            QMessageBox(QMessageBox::Information, tr("Update Check Failed"),
-                        tr("Updater failed to close 60 seconds\nReason: %1.").arg(proc.errorString()), QMessageBox::Ok, priv->parent);
-        msgBox.setDetailedText(output);
-        msgBox.setMinimumWidth(460);
-        msgBox.adjustSize();
-        msgBox.exec();
-        priv->lastCheck = QDateTime::currentDateTime();
-        priv->settings->setValue("last_check", priv->lastCheck.toString(Qt::ISODate));
-        priv->settings->sync();
-        resetAutoCheckTimer();
-        return;
+    if (exitStatus != QProcess::NormalExit) {
+        exitCode = -1;
     }
-
-    auto exitCode = proc.exitCode();
-
-    auto stdOutput = proc.readAllStandardOutput();
-    auto stdError = proc.readAllStandardError();
-
-    progress.cancel();
-    QCoreApplication::processEvents();
 
     switch (exitCode) {
         case 0:
             // no update available
+            qDebug() << "No update available";
             if (triggeredByUser) {
-                qDebug() << "No update available";
                 auto msgBox = QMessageBox(QMessageBox::Information, tr("No Update Available"), tr("You are running the latest version."),
                                           QMessageBox::Ok, priv->parent);
-                msgBox.setMinimumWidth(460);
-                msgBox.adjustSize();
-                msgBox.exec();
-            }
-            break;
-        case 1:
-            // there was an error
-            {
-                qDebug() << "Updater subprocess error" << qPrintable(stdError);
-                auto msgBox = QMessageBox(QMessageBox::Warning, tr("Update Check Error"),
-                                          tr("There was an error running the update check."), QMessageBox::Ok, priv->parent);
-                msgBox.setDetailedText(QString(stdError));
                 msgBox.setMinimumWidth(460);
                 msgBox.adjustSize();
                 msgBox.exec();
@@ -208,33 +228,30 @@ void PrismExternalUpdater::checkForUpdates(bool triggeredByUser) const
             }
             break;
         default:
-            // unknown error code
-            {
-                qDebug() << "Updater exited with unknown code" << exitCode;
-                auto msgBox = QMessageBox(QMessageBox::Information, tr("Unknown Update Error"),
-                                          tr("The updater exited with an unknown condition.\nExit Code: %1").arg(QString::number(exitCode)),
-                                          QMessageBox::Ok, priv->parent);
-                auto detailTxt = tr("StdOut: %1\nStdErr: %2").arg(QString(stdOutput)).arg(QString(stdError));
-                msgBox.setDetailedText(detailTxt);
+            // Error del actualizador (sin internet, GitHub caído, límite de la API...) o código desconocido
+            qWarning() << "Update check ended with exit code" << exitCode;
+            qWarning() << "Updater stdout:" << qPrintable(stdOutput);
+            qWarning() << "Updater stderr:" << qPrintable(stdError);
+            if (triggeredByUser) {
+                auto msgBox = QMessageBox(QMessageBox::Warning, tr("Update Check Error"),
+                                          tr("There was an error running the update check."), QMessageBox::Ok, priv->parent);
+                msgBox.setDetailedText(QString(stdError));
                 msgBox.setMinimumWidth(460);
                 msgBox.adjustSize();
                 msgBox.exec();
             }
     }
-    priv->lastCheck = QDateTime::currentDateTime();
-    priv->settings->setValue("last_check", priv->lastCheck.toString(Qt::ISODate));
-    priv->settings->sync();
-    resetAutoCheckTimer();
 }
 
+// FDZ Launcher: estas opciones ya no existen para el jugador. La actualización siempre está activa y se revisa en cada inicio.
 bool PrismExternalUpdater::getAutomaticallyChecksForUpdates()
 {
-    return priv->autoCheck;
+    return true;
 }
 
 double PrismExternalUpdater::getUpdateCheckInterval()
 {
-    return priv->updateInterval;
+    return 0;  // en cada inicio
 }
 
 bool PrismExternalUpdater::getBetaAllowed()
@@ -242,67 +259,15 @@ bool PrismExternalUpdater::getBetaAllowed()
     return priv->allowBeta;
 }
 
-void PrismExternalUpdater::setAutomaticallyChecksForUpdates(bool check)
-{
-    priv->autoCheck = check;
-    priv->settings->setValue("auto_check", check);
-    priv->settings->sync();
-    resetAutoCheckTimer();
-}
+void PrismExternalUpdater::setAutomaticallyChecksForUpdates([[maybe_unused]] bool check) {}
 
-void PrismExternalUpdater::setUpdateCheckInterval(double seconds)
-{
-    priv->updateInterval = seconds;
-    priv->settings->setValue("update_interval", seconds);
-    priv->settings->sync();
-    resetAutoCheckTimer();
-}
+void PrismExternalUpdater::setUpdateCheckInterval([[maybe_unused]] double seconds) {}
 
 void PrismExternalUpdater::setBetaAllowed(bool allowed)
 {
     priv->allowBeta = allowed;
     priv->settings->setValue("auto_beta", allowed);
     priv->settings->sync();
-}
-
-void PrismExternalUpdater::resetAutoCheckTimer() const
-{
-    if (priv->autoCheck && priv->updateInterval > 0) {
-        auto now = QDateTime::currentDateTime();
-
-        qint64 timeoutMs = 0;
-
-        if (priv->lastCheck.isValid()) {
-            const qint64 diff = priv->lastCheck.secsTo(now);
-            const qint64 secsLeft = std::max<qint64>(priv->updateInterval - diff, 0);
-            timeoutMs = secsLeft * 1000;
-        }
-
-        timeoutMs = std::min(timeoutMs, static_cast<qint64>(INT_MAX));
-
-        qDebug() << "Auto update timer starting," << timeoutMs / 1000 << "seconds left";
-        priv->updateTimer.start(static_cast<int>(timeoutMs));
-    } else {
-        if (priv->updateTimer.isActive()) {
-            priv->updateTimer.stop();
-        }
-    }
-}
-
-void PrismExternalUpdater::connectTimer()
-{
-    connect(&priv->updateTimer, &QTimer::timeout, this, &PrismExternalUpdater::autoCheckTimerFired);
-}
-
-void PrismExternalUpdater::disconnectTimer()
-{
-    disconnect(&priv->updateTimer, &QTimer::timeout, this, &PrismExternalUpdater::autoCheckTimerFired);
-}
-
-void PrismExternalUpdater::autoCheckTimerFired() const
-{
-    qDebug() << "Auto update Timer fired";
-    checkForUpdates(false);
 }
 
 void PrismExternalUpdater::offerUpdate(const QString& versionName,
@@ -315,13 +280,6 @@ void PrismExternalUpdater::offerUpdate(const QString& versionName,
     priv->settings->endGroup();
 
     if (shouldSkip) {
-        if (triggeredByUser) {
-            auto msgBox = QMessageBox(QMessageBox::Information, tr("No Update Available"), tr("There are no new updates available."),
-                                      QMessageBox::Ok, priv->parent);
-            msgBox.setMinimumWidth(460);
-            msgBox.adjustSize();
-            msgBox.exec();
-        }
         return;
     }
 
