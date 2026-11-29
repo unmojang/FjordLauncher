@@ -33,6 +33,7 @@ class QMenu;
 class QStackedWidget;
 class QVBoxLayout;
 class PageContainer;
+class GenericPageProvider;
 class QColor;
 
 class FdzMainWindow : public QWidget {
@@ -126,6 +127,8 @@ class FdzMainWindow : public QWidget {
     bool m_drawerOpen = false;
     bool m_settingsMode = false;
     PageContainer* m_settingsContainer = nullptr;
+    std::unique_ptr<GenericPageProvider> m_accountsProvider;  // solo la página de Cuentas (abre rápido)
+    bool m_settingsAccountsOnly = false;
     std::unique_ptr<SettingsObject::Lock> m_settingsLock;
 
     QTimer* m_pingTimer = nullptr;

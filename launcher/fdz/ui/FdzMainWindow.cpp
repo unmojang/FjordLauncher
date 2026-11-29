@@ -50,6 +50,8 @@
 #include "ui/dialogs/CustomMessageBox.h"
 #include "ui/dialogs/ExportInstanceDialog.h"
 #include "ui/dialogs/ProgressDialog.h"
+#include "ui/pages/BasePageProvider.h"
+#include "ui/pages/global/AccountListPage.h"
 #include "ui/pages/instance/ServerPingTask.h"
 #include "ui/widgets/PageContainer.h"
 
@@ -680,13 +682,31 @@ void FdzMainWindow::showSettings(const QString& page)
     if (!provider)
         return;
 
+    // "Cuentas" solo necesita su propia página; crear todas las de Ajustes tarda de más.
+    const bool accountsOnly = (page == "accounts");
+
     if (m_settingsContainer) {
-        m_settingsContainer->selectPage(page);
-        return;
+        if (!m_settingsAccountsOnly || accountsOnly) {
+            m_settingsContainer->selectPage(page);
+            return;
+        }
+        // Estaba abierto solo Cuentas y piden Ajustes completos: se cambia el contenido
+        m_settingsLayout->removeWidget(m_settingsContainer);
+        m_settingsContainer->deleteLater();
+        m_settingsContainer = nullptr;
+    } else {
+        emit APPLICATION->globalSettingsAboutToOpen();
+        m_settingsLock = std::make_unique<SettingsObject::Lock>(APPLICATION->settings());
     }
 
-    emit APPLICATION->globalSettingsAboutToOpen();
-    m_settingsLock = std::make_unique<SettingsObject::Lock>(APPLICATION->settings());
+    if (accountsOnly) {
+        if (!m_accountsProvider) {
+            m_accountsProvider = std::make_unique<GenericPageProvider>(tr("Cuentas"));
+            m_accountsProvider->addPage<AccountListPage>();
+        }
+        provider = m_accountsProvider.get();
+    }
+    m_settingsAccountsOnly = accountsOnly;
     m_settingsContainer = new PageContainer(provider, page, m_drawerStack->widget(1));
     m_settingsLayout->insertWidget(0, m_settingsContainer, 1);
     m_settingsMode = true;
