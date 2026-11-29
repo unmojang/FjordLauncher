@@ -66,11 +66,9 @@
 
 #include "ui/setupwizard/AutoJavaWizardPage.h"
 #include "ui/setupwizard/JavaWizardPage.h"
-#include "ui/setupwizard/LanguageWizardPage.h"
 #include "ui/setupwizard/LoginWizardPage.h"
 #include "ui/setupwizard/PasteWizardPage.h"
 #include "ui/setupwizard/SetupWizard.h"
-#include "ui/setupwizard/ThemeWizardPage.h"
 
 #include "ui/dialogs/CustomMessageBox.h"
 
@@ -632,7 +630,6 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
         // Theming
         m_settings->registerSetting("IconTheme", QString());
         m_settings->registerSetting("ApplicationTheme", QString());
-        m_settings->registerSetting("FdzThemeApplied", false);
         m_settings->registerSetting("BackgroundCat", QString("spaceship-phoebe"));
 
         // Remembered state
@@ -890,6 +887,16 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
 
         // Custom Technic Client ID
         m_settings->registerSetting("TechnicClientID", "");
+
+        // FDZ Launcher: tema e idioma fijos (ya no hay páginas de Ajustes ni del asistente para cambiarlos)
+        const auto fixSetting = [this](const QString& key, const QString& value) {
+            if (m_settings->get(key).toString() != value) {
+                m_settings->set(key, value);
+            }
+        };
+        fixSetting("ApplicationTheme", "fdz");
+        fixSetting("IconTheme", "pe_colored");
+        fixSetting("Language", "es");
 
         // Init page provider
         {
@@ -1208,32 +1215,14 @@ bool Application::createSetupWizard()
     }();
     bool askjava = BuildConfig.JAVA_DOWNLOADER_ENABLED && !javaRequired && !settings()->get("AutomaticJavaDownload").toBool() &&
                    !settings()->get("AutomaticJavaSwitch").toBool() && !settings()->get("UserAskedAboutAutomaticJavaDownload").toBool();
-    bool languageRequired = settings()->get("Language").toString().isEmpty();
     bool pasteInterventionRequired = settings()->get("PastebinURL") != "";
-    // FDZ Launcher: una sola vez, pasar a todos al tema morado y negro (luego se puede cambiar en Ajustes > Apariencia)
-    if (!settings()->get("FdzThemeApplied").toBool()) {
-        settings()->set("ApplicationTheme", QString("fdz"));
-        settings()->set("FdzThemeApplied", true);
-    }
-    bool validWidgets = m_themeManager->isValidApplicationTheme(settings()->get("ApplicationTheme").toString());
-    bool validIcons = m_themeManager->isValidIconTheme(settings()->get("IconTheme").toString());
+    // FDZ Launcher: el tema y el idioma son fijos (se ponen al iniciar), así que el asistente no los pide
     bool login = !m_accounts->anyAccountIsValid() && capabilities() & Application::SupportsMSA;
-    bool themeInterventionRequired = !validWidgets || !validIcons;
-    bool wizardRequired = javaRequired || languageRequired || pasteInterventionRequired || themeInterventionRequired || askjava || login;
+    bool wizardRequired = javaRequired || pasteInterventionRequired || askjava || login;
     if (wizardRequired) {
-        // set default theme after going into theme wizard
-        if (!validIcons)
-            settings()->set("IconTheme", QString("pe_colored"));
-        if (!validWidgets) {
-            settings()->set("ApplicationTheme", QStringLiteral("fdz"));
-        }
-
         m_themeManager->applyCurrentlySelectedTheme(true);
 
         m_setupWizard = new SetupWizard(nullptr);
-        if (languageRequired) {
-            m_setupWizard->addPage(new LanguageWizardPage(m_setupWizard));
-        }
 
         if (javaRequired) {
             m_setupWizard->addPage(new JavaWizardPage(m_setupWizard));
@@ -1243,10 +1232,6 @@ bool Application::createSetupWizard()
 
         if (pasteInterventionRequired) {
             m_setupWizard->addPage(new PasteWizardPage(m_setupWizard));
-        }
-
-        if (themeInterventionRequired) {
-            m_setupWizard->addPage(new ThemeWizardPage(m_setupWizard));
         }
 
         if (login) {
