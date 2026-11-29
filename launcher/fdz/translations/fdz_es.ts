@@ -630,4 +630,109 @@ Are you sure you want to proceed?</source>
       <translation>Ocurrió un error desconocido de Yggdrasil.</translation>
     </message>
   </context>
+  <context>
+    <name>PrismExternalUpdater</name>
+    <message>
+      <source>A test version of %1 is available: %2
+You have version %3.
+
+Do you want to update?</source>
+      <translation>Hay una versión de prueba de %1 disponible: %2
+Tienes la versión %3.
+
+¿Quieres actualizar?</translation>
+    </message>
+    <message>
+      <source>Could not start the updater.
+Reason: %1.</source>
+      <translation>No se pudo iniciar el actualizador.
+Motivo: %1.</translation>
+    </message>
+    <message>
+      <source>Skip</source>
+      <translation>Omitir</translation>
+    </message>
+    <message>
+      <source>Test version available</source>
+      <translation>Versión de prueba disponible</translation>
+    </message>
+    <message>
+      <source>The launcher will update when you close Minecraft.</source>
+      <translation>Se actualizará al cerrar Minecraft.</translation>
+    </message>
+    <message>
+      <source>The update check took more than %1 seconds.</source>
+      <translation>La búsqueda de actualizaciones tardó más de %1 segundos.</translation>
+    </message>
+    <message>
+      <source>The update to version %1 could not be installed automatically.
+
+%2 will keep working with version %3. You can try again from Help &gt; Check for updates.</source>
+      <translation>No se pudo instalar automáticamente la actualización a la versión %1.
+
+%2 seguirá funcionando con la versión %3. Puedes volver a intentarlo desde Ayuda &gt; Buscar actualizaciones.</translation>
+    </message>
+    <message>
+      <source>Update</source>
+      <translation>Actualizar</translation>
+    </message>
+    <message>
+      <source>Update pending</source>
+      <translation>Actualización pendiente</translation>
+    </message>
+  </context>
+  <context>
+    <name>PrismUpdaterApp</name>
+    <message>
+      <source>Actions outside of checking if an update is available are not supported when running the flatpak version of FDZ Launcher.</source>
+      <translation>Las acciones distintas de comprobar si hay una actualización no están disponibles en la versión flatpak de FDZ Launcher.</translation>
+    </message>
+    <message>
+      <source>Can not find a github release for specified version %1</source>
+      <translation>No se encontró una Release de GitHub para la versión %1</translation>
+    </message>
+    <message>
+      <source>Failed to extract archive</source>
+      <translation>No se pudo extraer el archivo</translation>
+    </message>
+    <message>
+      <source>No release for version!</source>
+      <translation>¡No hay una Release para esa versión!</translation>
+    </message>
+    <message>
+      <source>Play with the current version</source>
+      <translation>Jugar con la versión actual</translation>
+    </message>
+    <message>
+      <source>Retry</source>
+      <translation>Reintentar</translation>
+    </message>
+    <message>
+      <source>The installer could not be started: %1</source>
+      <translation>No se pudo iniciar el instalador: %1</translation>
+    </message>
+    <message>
+      <source>The installer did not finish in time.</source>
+      <translation>El instalador no terminó a tiempo.</translation>
+    </message>
+    <message>
+      <source>The update to version %1 could not be completed.</source>
+      <translation>No se pudo completar la actualización a la versión %1.</translation>
+    </message>
+    <message>
+      <source>You can try again or keep playing with the current version. The update will be tried again the next time you open the launcher.</source>
+      <translation>Puedes volver a intentarlo o seguir jugando con la versión actual. La actualización se volverá a intentar la próxima vez que abras el launcher.</translation>
+    </message>
+  </context>
+  <context>
+    <name>UpdateProgressDialog</name>
+    <message>
+      <source>Installing version %1...</source>
+      <translation>Instalando la versión %1…</translation>
+    </message>
+    <message>
+      <source>Updating to version %1...</source>
+      <translation>Actualizando a la versión %1…</translation>
+    </message>
+  </context>
 </TS>

@@ -45,6 +45,7 @@ namespace fs = std::filesystem;
 
 #include "DesktopServices.h"
 
+#include "fdz/translations/FdzTranslations.h"
 #include "updater/prismupdater/UpdaterDialogs.h"
 
 #include "FileSystem.h"
@@ -92,6 +93,9 @@ void appDebugOutput(QtMsgType type, const QMessageLogContext& context, const QSt
 
 PrismUpdaterApp::PrismUpdaterApp(int& argc, char** argv) : QApplication(argc, argv)
 {
+    // FDZ Launcher: este programa es aparte del launcher y no comparte sus traductores. Se carga el mismo español incluido.
+    FdzTranslations::install(true);
+
     setOrganizationName(BuildConfig.LAUNCHER_NAME);
     setOrganizationDomain(BuildConfig.LAUNCHER_DOMAIN);
     setApplicationName(BuildConfig.LAUNCHER_NAME + "Updater");
@@ -483,14 +487,14 @@ void PrismUpdaterApp::run()
             }
             if (!found) {
                 showFatalErrorMessage(
-                    "No release for version!",
-                    QString("Can not find a github release for specified version %1").arg(m_userSelectedVersion.toString()));
+                    tr("No release for version!"),
+                    tr("Can not find a github release for specified version %1").arg(m_userSelectedVersion.toString()));
                 return;
             }
         } else if (m_selectUI) {
             update_release = selectRelease();
             if (!update_release.isValid()) {
-                showFatalErrorMessage("No version selected.", "No version was selected.");
+                showFatalErrorMessage(tr("No version selected."), tr("No version was selected."));
                 return;
             }
         }
@@ -1204,7 +1208,7 @@ std::optional<QDir> PrismUpdaterApp::unpackArchive(QFileInfo archive)
         logUpdate(tr("Extracted the following to \"%1\":\n  %2").arg(tmp_extract_dir.absolutePath()).arg(result->join("\n  ")));
     } else {
         logUpdate(tr("Failed to extract %1 to %2").arg(archive.absoluteFilePath()).arg(tmp_extract_dir.absolutePath()));
-        showFatalErrorMessage("Failed to extract archive",
+        showFatalErrorMessage(tr("Failed to extract archive"),
                               tr("Failed to extract %1 to %2").arg(archive.absoluteFilePath()).arg(tmp_extract_dir.absolutePath()));
         return std::nullopt;
     }
