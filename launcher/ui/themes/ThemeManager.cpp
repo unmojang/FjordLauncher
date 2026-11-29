@@ -32,6 +32,8 @@
 #include "ui/themes/DarkTheme.h"
 #include "ui/themes/SystemTheme.h"
 
+#include "fdz/ui/FdzTheme.h"
+
 #include "Application.h"
 #include "settings/SettingsObject.h"
 
@@ -134,6 +136,7 @@ void ThemeManager::initializeIcons()
 void ThemeManager::initializeWidgets()
 {
     themeDebugLog() << "<> Initializing Widget Themes";
+    themeDebugLog() << "Loading Built-in Theme:" << addTheme(std::make_unique<FdzTheme>());
     themeDebugLog() << "Loading Built-in Theme:" << addTheme(std::make_unique<SystemTheme>(m_defaultStyle, m_defaultPalette, true));
     auto darkThemeId = addTheme(std::make_unique<DarkTheme>());
     themeDebugLog() << "Loading Built-in Theme:" << darkThemeId;

@@ -13,7 +13,11 @@
 #pragma once
 
 #include <QPointer>
+#include <QRect>
 #include <QWidget>
+#include <memory>
+
+#include "settings/SettingsObject.h"
 
 class MainWindow;
 class BaseInstance;
@@ -26,6 +30,11 @@ class QFrame;
 class QTimer;
 class QPropertyAnimation;
 class QMenu;
+class QStackedWidget;
+class QVBoxLayout;
+class PageContainer;
+class GenericPageProvider;
+class QColor;
 
 class FdzMainWindow : public QWidget {
     Q_OBJECT
@@ -40,9 +49,9 @@ class FdzMainWindow : public QWidget {
 
    protected:
     void closeEvent(QCloseEvent* event) override;
+    void paintEvent(QPaintEvent* event) override;
+    void leaveEvent(QEvent* event) override;
     void changeEvent(QEvent* event) override;
-    void moveEvent(QMoveEvent* event) override;
-    void resizeEvent(QResizeEvent* event) override;
     void mousePressEvent(QMouseEvent* event) override;
     void mouseMoveEvent(QMouseEvent* event) override;
     bool eventFilter(QObject* watched, QEvent* event) override;
@@ -52,17 +61,20 @@ class FdzMainWindow : public QWidget {
 
     // Construcción
     QWidget* buildTitleBar();
-    QWidget* buildProfileBar();
-    QWidget* buildPackCard();
-    QWidget* buildBottomStrip();
-    void buildSidePanel();
+    QWidget* buildHero();
+    QWidget* buildBottomArea();
+    void buildDrawer();
 
-    // Panel lateral
-    void togglePanel();
-    void openPanel();
-    void closePanel();
-    bool panelFitsOutside() const;
-    void placePanel();
+    // Panel lateral dentro de la ventana: sale del borde izquierdo hacia la derecha.
+    // Muestra el menú o, al elegir Ajustes/Cuentas, las páginas de ajustes embebidas.
+    void toggleDrawer();
+    void openDrawer();
+    void closeDrawer();
+    void animateDrawer(const QRect& end);
+    QRect drawerRect() const;
+    void layoutOverlay();
+    void showSettings(const QString& page);
+    bool closeSettings(bool save);
 
     // Datos
     void reloadInstances();
@@ -72,6 +84,7 @@ class FdzMainWindow : public QWidget {
     void refreshProfile();
     void refreshPlayTime();
     void refreshServerStatus();
+    void setServerState(const QString& text, const QColor& dot);
 
     // Acciones
     void playSelected();
@@ -88,6 +101,7 @@ class FdzMainWindow : public QWidget {
     QPointer<MainWindow> m_classic;
     QString m_selectedId;
 
+    QFrame* m_frame = nullptr;
     QWidget* m_titleBar = nullptr;
     QToolButton* m_menuButton = nullptr;
     QToolButton* m_maxButton = nullptr;
@@ -98,15 +112,25 @@ class FdzMainWindow : public QWidget {
     QLabel* m_packInfo = nullptr;
     QPushButton* m_playButton = nullptr;
 
+    QLabel* m_playTimeLabel = nullptr;
+    QLabel* m_emptyHint = nullptr;
     QLabel* m_newsLabel = nullptr;
+    QLabel* m_statusDot = nullptr;
     QLabel* m_statusLabel = nullptr;
-    QLabel* m_timeLabel = nullptr;
 
-    QFrame* m_panel = nullptr;
     QListWidget* m_packList = nullptr;
-    QPropertyAnimation* m_panelAnim = nullptr;
-    bool m_panelOpen = false;
-    bool m_panelOutside = true;
+
+    QWidget* m_scrim = nullptr;
+    QFrame* m_drawer = nullptr;
+    QStackedWidget* m_drawerStack = nullptr;
+    QVBoxLayout* m_settingsLayout = nullptr;
+    QPropertyAnimation* m_drawerAnim = nullptr;
+    bool m_drawerOpen = false;
+    bool m_settingsMode = false;
+    PageContainer* m_settingsContainer = nullptr;
+    std::unique_ptr<GenericPageProvider> m_accountsProvider;  // solo la página de Cuentas (abre rápido)
+    bool m_settingsAccountsOnly = false;
+    std::unique_ptr<SettingsObject::Lock> m_settingsLock;
 
     QTimer* m_pingTimer = nullptr;
     int m_pingSerial = 0;
