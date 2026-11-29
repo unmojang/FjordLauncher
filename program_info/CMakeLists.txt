@@ -57,6 +57,10 @@ if(MSVC)
     set(Launcher_MSVC_Redist_NSIS_Section [=[
 !ifdef haveNScurl
 Section "Visual Studio Runtime"
+    ; FDZ Launcher: en una actualización del actualizador no se vuelve a descargar ni instalar el runtime
+    ${If} $FdzUpdate == 1
+        Return
+    ${EndIf}
     Var /GLOBAL vc_redist_exe
     ${If} ${IsNativeARM64}
         StrCpy $vc_redist_exe "vc_redist.arm64.exe"
