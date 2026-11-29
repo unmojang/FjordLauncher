@@ -915,6 +915,7 @@ void FdzMainWindow::showAccountsMenu()
         menu.addSeparator();
     menu.addAction(tr("Administrar cuentas…"), this, [this] { showSettings("accounts"); });
     menu.exec(m_profileButton->mapToGlobal(QPoint(0, m_profileButton->height())));
+    unsetCursor();  // por si el menú se cerró con el cursor de redimensionar puesto
 }
 
 void FdzMainWindow::editSelected()
@@ -1053,8 +1054,19 @@ void FdzMainWindow::mouseMoveEvent(QMouseEvent* event)
     QWidget::mouseMoveEvent(event);
 }
 
+void FdzMainWindow::leaveEvent(QEvent* event)
+{
+    // Al salir de la ventana no debe quedar puesto el cursor de redimensionar
+    unsetCursor();
+    QWidget::leaveEvent(event);
+}
+
 bool FdzMainWindow::eventFilter(QObject* watched, QEvent* event)
 {
+    // Al pasar del borde al marco, volver al cursor normal (la ventana solo recibe movimientos sobre el borde)
+    if (watched == m_frame && event->type() == QEvent::Enter) {
+        unsetCursor();
+    }
     // Arrastrar la ventana desde la franja morada; doble clic maximiza
     if (watched == m_titleBar) {
         if (event->type() == QEvent::MouseButtonPress) {
