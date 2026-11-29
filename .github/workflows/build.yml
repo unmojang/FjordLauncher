@@ -68,7 +68,10 @@ jobs:
         shell: ${{ matrix.msystem != '' && 'msys2 {0}' || 'bash' }}
 
     env:
-      ARTIFACT_NAME: ${{ matrix.artifact-name }}-Qt6
+      # FDZ Launcher: ARTIFACT_NAME es lo que activa el actualizador (CMakePresets.json -> Launcher_BUILD_ARTIFACT).
+      # Solo las builds de Release (las que llegan con version-tag desde release.yml) lo llevan. Las de PR y de prueba
+      # lo dejan vacío: no consultan GitHub ni se reemplazan por la última Release.
+      ARTIFACT_NAME: ${{ inputs.version-tag != '' && format('{0}-Qt6', matrix.artifact-name) || '' }}
       BUILD_PLATFORM: official
       BUILD_TYPE: ${{ inputs.build-type || 'Debug' }}
       CMAKE_PRESET: ${{ matrix.cmake-preset }}
