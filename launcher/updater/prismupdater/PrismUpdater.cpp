@@ -326,29 +326,10 @@ PrismUpdaterApp::PrismUpdaterApp(int& argc, char** argv) : QApplication(argc, ar
     m_selectUI = parser.isSet("select-ui");
     m_allowDowngrade = parser.isSet("allow-downgrade");
 
-    auto version = parser.value("prism-version");
-    if (!version.isEmpty()) {
-        if (version.contains('-')) {
-            auto index = version.indexOf('-');
-            m_prsimVersionChannel = version.mid(index + 1);
-            version = version.left(index);
-        } else {
-            m_prsimVersionChannel = "stable";
-        }
-        auto version_parts = version.split('.');
-        m_prismVersionMajor = version_parts.takeFirst().toInt();
-        m_prismVersionMinor = version_parts.takeFirst().toInt();
-        if (!version_parts.isEmpty())
-            m_prismVersionPatch = version_parts.takeFirst().toInt();
-        else
-            m_prismVersionPatch = 0;
-        if (!version_parts.isEmpty())
-            m_prismVersionDownstream = version_parts.takeFirst().toInt();
-        else
-            m_prismVersionDownstream = 0;
-    }
-
-    m_allowPreRelease = parser.isSet("pre-release");
+    // FDZ Launcher: el launcher pasa su versión exacta, la misma que ve el jugador ("1.0.1" o "1.1.0-beta.1").
+    // Si no la pasa, run() se la pregunta al ejecutable con --version.
+    m_prismVersion = parser.value("fdzlauncher-version").trimmed();
+    // --pre-release se sigue aceptando para no romper llamadas antiguas, pero ya no hace nada: siempre se consideran ambas.
 
     auto marker_file_path = QDir(m_rootPath).absoluteFilePath(".prism_launcher_updater_unpack.marker");
     auto marker_file = QFileInfo(marker_file_path);
@@ -414,7 +395,11 @@ void PrismUpdaterApp::run()
         return exit(0);
     }
 
-    if (!loadPrismVersionFromExe(m_prismExecutable)) {
+    if (!m_prismVersion.isEmpty()) {
+        // versión recibida del launcher con --fdzlauncher-version
+        m_prismBinaryName = BuildConfig.LAUNCHER_APP_BINARY_NAME;
+        m_prismGitCommit = BuildConfig.GIT_COMMIT;
+    } else if (!loadPrismVersionFromExe(m_prismExecutable)) {
         m_prismVersion = BuildConfig.printableVersionString();
         m_prismVersionMajor = BuildConfig.VERSION_MAJOR;
         m_prismVersionMinor = BuildConfig.VERSION_MINOR;
@@ -433,9 +418,10 @@ void PrismUpdaterApp::run()
     qDebug() << "Version channel:" << m_prsimVersionChannel;
     qDebug() << "Git Commit:" << m_prismGitCommit;
 
-    auto latest = getLatestRelease();
-    qDebug() << "Latest release" << latest.version;
-    auto need_update = needUpdate(latest);
+    auto latest = pickUpdate();
+    qDebug() << "Installed version:" << m_prismVersion;
+    qDebug() << "Update candidate:" << (latest.isValid() ? latest.tag_name : QStringLiteral("none")) << "pre-release:" << latest.prerelease;
+    auto need_update = latest.isValid();
 
     if (m_checkOnly) {
         if (need_update) {
@@ -443,6 +429,7 @@ void PrismUpdaterApp::run()
             stdOutStream << "Name: " << latest.name << "\n";
             stdOutStream << "Version: " << latest.tag_name << "\n";
             stdOutStream << "TimeStamp: " << latest.created_at.toString(Qt::ISODate) << "\n";
+            stdOutStream << "Prerelease: " << (latest.prerelease ? "true" : "false") << "\n";
             stdOutStream << latest.body << "\n";
             stdOutStream.flush();
 
@@ -466,6 +453,9 @@ void PrismUpdaterApp::run()
 
     if (need_update || m_forceUpdate || !m_userSelectedVersion.isEmpty()) {
         GitHubRelease update_release = latest;
+        if (!update_release.isValid()) {
+            update_release = getLatestRelease(false);  // --force sin versión nueva: la última normal
+        }
         if (!m_userSelectedVersion.isEmpty()) {
             bool found = false;
             for (auto rls : m_releases) {
@@ -1222,13 +1212,11 @@ int PrismUpdaterApp::parseReleasePage(const QByteArray* response)
     return num_releases;
 }
 
-GitHubRelease PrismUpdaterApp::getLatestRelease()
+GitHubRelease PrismUpdaterApp::getLatestRelease(bool preRelease)
 {
     GitHubRelease latest;
     for (auto release : m_releases) {
-        if (release.draft)
-            continue;
-        if (release.prerelease && !m_allowPreRelease)
+        if (release.draft || release.prerelease != preRelease)
             continue;
         if (!latest.isValid() || (release.version > latest.version)) {
             latest = release;
@@ -1237,10 +1225,24 @@ GitHubRelease PrismUpdaterApp::getLatestRelease()
     return latest;
 }
 
+GitHubRelease PrismUpdaterApp::pickUpdate()
+{
+    // Primero la última versión normal: si es más nueva que la instalada, es la que toca (y es obligatoria).
+    // Solo si no hay ninguna normal pendiente se mira la última pre-release (opcional).
+    // Una pre-release más nueva nunca tapa a una normal pendiente.
+    if (auto stable = getLatestRelease(false); stable.isValid() && needUpdate(stable)) {
+        return stable;
+    }
+    if (auto pre = getLatestRelease(true); pre.isValid() && needUpdate(pre)) {
+        return pre;
+    }
+    return {};
+}
+
 bool PrismUpdaterApp::needUpdate(const GitHubRelease& release)
 {
-    auto current_ver = Version(QString("%1.%2.%3.%4").arg(m_prismVersionMajor).arg(m_prismVersionMinor).arg(m_prismVersionPatch).arg(m_prismVersionDownstream));
-    return current_ver < release.version;
+    // Se compara la versión completa tal cual (con su sufijo de pre-release, si lo tiene): 1.1.0-beta.1 < 1.1.0
+    return Version(m_prismVersion) < release.version;
 }
 
 void PrismUpdaterApp::downloadError(QString reason)

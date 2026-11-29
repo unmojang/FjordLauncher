@@ -58,6 +58,31 @@ class VersionTest : public QObject {
         QTest::newRow("lessThan, snapshot") << "1.20.0-rc2"
                                             << "1.20.1" << true << false;
 
+        // FDZ Launcher: versiones de Release y pre-release que compara el actualizador
+        QTest::newRow("fdz, equal release") << "1.0.1"
+                                            << "1.0.1" << false << true;
+        QTest::newRow("fdz, equal pre-release") << "1.1.0-beta.1"
+                                                << "1.1.0-beta.1" << false << true;
+        QTest::newRow("fdz, patch update") << "1.0.0"
+                                           << "1.0.1" << true << false;
+        QTest::newRow("fdz, two-digit patch") << "1.0.9"
+                                              << "1.0.10" << true << false;
+        QTest::newRow("fdz, two-digit minor") << "1.9.0"
+                                              << "1.10.0" << true << false;
+        QTest::newRow("fdz, pre-release before its release") << "1.1.0-beta.1"
+                                                             << "1.1.0" << true << false;
+        QTest::newRow("fdz, pre-release counter") << "1.1.0-beta.1"
+                                                  << "1.1.0-beta.2" << true << false;
+        QTest::newRow("fdz, pre-release names") << "1.1.0-beta.2"
+                                                << "1.1.0-rc.1" << true << false;
+        QTest::newRow("fdz, release before next pre-release") << "1.0.5"
+                                                              << "1.1.0-beta.1" << true << false;
+        QTest::newRow("fdz, pre-release before next patch") << "1.1.0-beta.1"
+                                                            << "1.1.1" << true << false;
+        // Un tag con prefijo "v" ordena siempre por encima de una versión numérica: por eso los tags van sin "v"
+        QTest::newRow("fdz, v prefix is always greater") << "1.0.9"
+                                                         << "v1.0.1" << true << false;
+
         QTest::newRow("greaterThan, explicit 1") << "1.2.1"
                                                  << "1.2.0" << false << false;
         QTest::newRow("greaterThan, explicit 2") << "1.3.0"
@@ -76,6 +101,8 @@ class VersionTest : public QObject {
                                                 << "1.41" << false << false;
         QTest::newRow("greaterThan, snapshot") << "1.20.2-rc2"
                                                << "1.20.1" << false << false;
+        QTest::newRow("fdz, greaterThan release over its pre-release") << "1.1.0"
+                                                                       << "1.1.0-beta.1" << false << false;
     }
 
    private slots:

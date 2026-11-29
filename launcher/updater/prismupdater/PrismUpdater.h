@@ -67,7 +67,8 @@ class PrismUpdaterApp : public QApplication {
 
     bool needUpdate(const GitHubRelease& release);
 
-    GitHubRelease getLatestRelease();
+    GitHubRelease getLatestRelease(bool preRelease);
+    GitHubRelease pickUpdate();
     GitHubRelease selectRelease();
     QList<GitHubRelease> newerReleases();
     QList<GitHubRelease> nonDraftReleases();
@@ -112,7 +113,6 @@ class PrismUpdaterApp : public QApplication {
     bool m_printOnly;
     bool m_selectUI;
     bool m_allowDowngrade;
-    bool m_allowPreRelease;
 
     QString m_updateLogPath;
 
