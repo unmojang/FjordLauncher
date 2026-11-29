@@ -49,6 +49,9 @@ QDebug operator<<(QDebug debug, const GitHubReleaseAsset& asset)
                     << ", "
                        "browser_download_url: "
                     << asset.browser_download_url
+                    << ", "
+                       "digest: "
+                    << asset.digest
                     << " "
                        ")";
     return debug;

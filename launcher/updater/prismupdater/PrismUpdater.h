@@ -83,7 +83,8 @@ class PrismUpdaterApp : public QApplication {
     void backupAppDir();
     std::optional<QDir> unpackArchive(QFileInfo file);
 
-    QFileInfo downloadAsset(const GitHubReleaseAsset& asset);
+    /// Descarga y verifica el archivo (tamaño y, si GitHub lo publica, SHA-256). Devuelve un QFileInfo que no existe si falló.
+    QFileInfo downloadAsset(const GitHubReleaseAsset& asset, QString* error = nullptr);
     bool callAppImageUpdate();
 
     void moveAndFinishUpdate(QDir target);

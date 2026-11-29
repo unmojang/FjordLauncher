@@ -51,6 +51,10 @@ namespace fs = std::filesystem;
 #include "Json.h"
 #include "StringUtils.h"
 
+#include <QCryptographicHash>
+#include <QRegularExpression>
+
+#include "net/ChecksumValidator.h"
 #include "net/Download.h"
 #include "net/RawHeaderProxy.h"
 
@@ -746,32 +750,66 @@ void PrismUpdaterApp::performUpdate(const GitHubRelease& release)
     }
 
     qDebug() << "will install" << selected_asset;
-    auto file = downloadAsset(selected_asset);
+    QString downloadError;
+    auto file = downloadAsset(selected_asset, &downloadError);
 
     if (!file.exists()) {
+        logUpdate(QStringLiteral("Download failed: %1").arg(downloadError));
         return showFatalErrorMessage(tr("Failed to Download"), tr("Failed to download the selected asset."));
     }
 
     performInstall(file);
 }
 
-QFileInfo PrismUpdaterApp::downloadAsset(const GitHubReleaseAsset& asset)
+QFileInfo PrismUpdaterApp::downloadAsset(const GitHubReleaseAsset& asset, QString* error)
 {
     auto temp_dir = QDir::tempPath();
     auto file_url = QUrl(asset.browser_download_url);
     auto out_file_path = FS::PathCombine(temp_dir, file_url.fileName());
 
+    auto fail = [&](const QString& reason) {
+        qCritical() << "Download of" << asset.name << "failed:" << reason;
+        QFile::remove(out_file_path);  // nunca se deja un archivo dudoso donde se pueda ejecutar
+        if (error) {
+            *error = reason;
+        }
+        return QFileInfo();
+    };
+
+    // Un archivo de un intento anterior no debe confundirse con el de este
+    QFile::remove(out_file_path);
+
     qDebug() << "downloading" << file_url << "to" << out_file_path;
     auto download = Net::Download::makeFile(file_url, out_file_path);
     download->setNetwork(m_network.get());
+
+    // Si GitHub publica el hash del archivo ("sha256:<hex>"), la descarga se valida mientras se escribe
+    static const QRegularExpression s_sha256Hex("^[0-9a-fA-F]{64}$");
+    if (asset.digest.startsWith("sha256:", Qt::CaseInsensitive) && s_sha256Hex.match(asset.digest.mid(7)).hasMatch()) {
+        qDebug() << "verifying download against" << asset.digest;
+        download->addValidator(new Net::ChecksumValidator(QCryptographicHash::Sha256, asset.digest.mid(7)));
+    } else {
+        qWarning() << "GitHub did not provide a SHA-256 digest for" << asset.name << "(digest:" << asset.digest << "); only the size is checked";
+    }
+
     auto progress_dialog = ProgressDialog();
     progress_dialog.adjustSize();
 
-    progress_dialog.execWithTask(download.get());
-
-    qDebug() << "download complete";
+    auto result = progress_dialog.execWithTask(download.get());
+    if (result != QDialog::Accepted) {
+        return fail(download->failReason());
+    }
 
     QFileInfo out_file(out_file_path);
+    if (!out_file.exists()) {
+        return fail(QStringLiteral("the downloaded file does not exist"));
+    }
+    // Tamaño: un archivo cortado o distinto del que publicó GitHub no se ejecuta
+    if (asset.size > 0 && out_file.size() != asset.size) {
+        return fail(QStringLiteral("wrong size: expected %1 bytes, got %2").arg(asset.size).arg(out_file.size()));
+    }
+
+    qDebug() << "download complete and verified";
     return out_file;
 }
 
@@ -1199,6 +1237,7 @@ int PrismUpdaterApp::parseReleasePage(const QByteArray* response)
                 asset.created_at = QDateTime::fromString(Json::requireString(asset_obj, "created_at"), Qt::ISODate);
                 asset.updated_at = QDateTime::fromString(Json::requireString(asset_obj, "updated_at"), Qt::ISODate);
                 asset.browser_download_url = Json::requireString(asset_obj, "browser_download_url");
+                asset.digest = asset_obj["digest"].toString();  // null en Releases antiguas; entonces queda vacío
                 release.assets.append(asset);
             }
             m_releases.append(release);
