@@ -195,6 +195,8 @@ class Application : public QApplication {
     bool updatesAreAllowed();
 
     void ShowGlobalSettings(class QWidget* parent, QString open_page = QString());
+    /** FDZ Launcher: páginas de ajustes globales, para mostrarlas dentro de la ventana principal. */
+    GenericPageProvider* globalSettingsProvider() const { return m_globalSettingsProvider.get(); }
 
     bool updaterEnabled();
     QString updaterBinaryName();

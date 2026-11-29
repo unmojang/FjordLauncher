@@ -637,6 +637,7 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
         // Theming
         m_settings->registerSetting("IconTheme", QString());
         m_settings->registerSetting("ApplicationTheme", QString());
+        m_settings->registerSetting("FdzThemeApplied", false);
         m_settings->registerSetting("BackgroundCat", QString("spaceship-phoebe"));
 
         // Remembered state
@@ -1219,6 +1220,11 @@ bool Application::createSetupWizard()
                    !settings()->get("AutomaticJavaSwitch").toBool() && !settings()->get("UserAskedAboutAutomaticJavaDownload").toBool();
     bool languageRequired = settings()->get("Language").toString().isEmpty();
     bool pasteInterventionRequired = settings()->get("PastebinURL") != "";
+    // FDZ Launcher: una sola vez, pasar a todos al tema morado y negro (luego se puede cambiar en Ajustes > Apariencia)
+    if (!settings()->get("FdzThemeApplied").toBool()) {
+        settings()->set("ApplicationTheme", QString("fdz"));
+        settings()->set("FdzThemeApplied", true);
+    }
     bool validWidgets = m_themeManager->isValidApplicationTheme(settings()->get("ApplicationTheme").toString());
     bool validIcons = m_themeManager->isValidIconTheme(settings()->get("IconTheme").toString());
     bool login = !m_accounts->anyAccountIsValid() && capabilities() & Application::SupportsMSA;
@@ -1229,14 +1235,7 @@ bool Application::createSetupWizard()
         if (!validIcons)
             settings()->set("IconTheme", QString("pe_colored"));
         if (!validWidgets) {
-#if defined(Q_OS_WIN32) && QT_VERSION >= QT_VERSION_CHECK(6, 5, 0)
-            const QString style =
-                QGuiApplication::styleHints()->colorScheme() == Qt::ColorScheme::Dark ? QStringLiteral("dark") : QStringLiteral("bright");
-#else
-            const QString style = QStringLiteral("system");
-#endif
-
-            settings()->set("ApplicationTheme", style);
+            settings()->set("ApplicationTheme", QStringLiteral("fdz"));
         }
 
         m_themeManager->applyCurrentlySelectedTheme(true);

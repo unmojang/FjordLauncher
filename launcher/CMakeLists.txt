@@ -767,6 +767,9 @@ SET(LAUNCHER_SOURCES
     # FDZ Launcher: ventana principal para jugadores
     fdz/ui/FdzMainWindow.h
     fdz/ui/FdzMainWindow.cpp
+    fdz/ui/FdzPalette.h
+    fdz/ui/FdzTheme.h
+    fdz/ui/FdzTheme.cpp
 
     # Application base
     Application.h
