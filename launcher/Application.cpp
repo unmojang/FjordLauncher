@@ -51,6 +51,7 @@
 #include "ui/GuiUtil.h"
 #include "ui/InstanceWindow.h"
 #include "ui/MainWindow.h"
+#include "fdz/ui/FdzMainWindow.h"
 #include "ui/ToolTipFilter.h"
 #include "ui/ViewLogWindow.h"
 
@@ -1559,6 +1560,8 @@ bool Application::launch(BaseInstance* instance,
         controller->setOfflineName(offlineName);
         if (window) {
             controller->setParentWidget(window);
+        } else if (FdzMainWindow::current()) {
+            controller->setParentWidget(FdzMainWindow::current());
         } else if (m_mainWindow) {
             controller->setParentWidget(m_mainWindow);
         }
@@ -1677,7 +1680,10 @@ void Application::ShowGlobalSettings(class QWidget* parent, QString open_page)
 
 MainWindow* Application::showMainWindow(bool minimized)
 {
-    if (m_mainWindow) {
+    if (m_mainWindow && FdzMainWindow::current()) {
+        // FDZ Launcher: traer al frente la ventana de jugadores
+        FdzMainWindow::open(m_mainWindow, false);
+    } else if (m_mainWindow) {
         m_mainWindow->setWindowState(m_mainWindow->windowState() & ~Qt::WindowMinimized);
         m_mainWindow->raise();
         m_mainWindow->activateWindow();
@@ -1686,11 +1692,8 @@ MainWindow* Application::showMainWindow(bool minimized)
         m_mainWindow->restoreState(QByteArray::fromBase64(APPLICATION->settings()->get("MainWindowState").toString().toUtf8()));
         m_mainWindow->restoreGeometry(QByteArray::fromBase64(APPLICATION->settings()->get("MainWindowGeometry").toString().toUtf8()));
 
-        if (minimized) {
-            m_mainWindow->showMinimized();
-        } else {
-            m_mainWindow->show();
-        }
+        // FDZ Launcher: se muestra la ventana de jugadores; la clásica queda oculta (Ctrl+Shift+A)
+        FdzMainWindow::open(m_mainWindow, minimized);
 
         m_mainWindow->checkInstancePathForProblems();
         connect(this, &Application::updateAllowedChanged, m_mainWindow, &MainWindow::updatesAllowedChanged);

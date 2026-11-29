@@ -764,6 +764,10 @@ else()
 endif()
 
 SET(LAUNCHER_SOURCES
+    # FDZ Launcher: ventana principal para jugadores
+    fdz/ui/FdzMainWindow.h
+    fdz/ui/FdzMainWindow.cpp
+
     # Application base
     Application.h
     Application.cpp
