@@ -57,7 +57,7 @@ class PrismExternalUpdater : public ExternalUpdater {
     double getUpdateCheckInterval() override;
 
     /*!
-     * Indicates whether or not beta updates should be checked for in addition to regular releases.
+     * Siempre true: las pre-releases se ofrecen siempre (como aviso opcional).
      */
     bool getBetaAllowed() override;
 
@@ -72,14 +72,19 @@ class PrismExternalUpdater : public ExternalUpdater {
     void setUpdateCheckInterval(double seconds) override;
 
     /*!
-     * Set whether or not beta updates should be checked for in addition to regular releases.
+     * Se ignora: las pre-releases se ofrecen siempre.
      */
     void setBetaAllowed(bool allowed) override;
 
-    void offerUpdate(const QString& versionName, const QString& versionTag, const QString& releaseNotes, bool triggeredByUser) const;
+    /*!
+     * Versión normal: se instala sin preguntar. Pre-release: aviso con "Actualizar" y "Omitir".
+     */
+    void offerUpdate(const QString& versionTag, bool preRelease, bool triggeredByUser);
     void performUpdate(const QString& versionTag) const;
 
    private:
+    void installWhenPossible(const QString& versionTag);
+    void updatesAllowedChanged(bool allowed);
     void showCheckProgress();
     void endCheck();
     void failCheck(const QString& reason);

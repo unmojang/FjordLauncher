@@ -33,9 +33,8 @@
 
 #include "StringUtils.h"
 
+#include "Application.h"
 #include "BuildConfig.h"
-
-#include "ui/dialogs/UpdateAvailableDialog.h"
 
 namespace {
 // Tiempo máximo que se espera al actualizador para saber si hay versión nueva. Pasado esto el launcher sigue como si no hubiera nada.
@@ -46,8 +45,10 @@ class PrismExternalUpdater::Private {
    public:
     QDir appDir;
     QDir dataDir;
-    bool allowBeta{};
     std::unique_ptr<QSettings> settings;
+
+    // Versión normal pendiente de instalar porque hay una partida en curso
+    QString pendingTag;
 
     QWidget* parent{};
 
@@ -66,8 +67,10 @@ PrismExternalUpdater::PrismExternalUpdater(QWidget* parent, const QString& appDi
     priv->dataDir = QDir(dataDir);
     auto settingsFile = priv->dataDir.absoluteFilePath("fdzlauncher_update.cfg");
     priv->settings = std::make_unique<QSettings>(settingsFile, QSettings::Format::IniFormat);
-    priv->allowBeta = priv->settings->value("allow_beta", false).toBool();
     priv->parent = parent;
+
+    // Si hay una partida en curso cuando llega una versión obligatoria, se instala al cerrar Minecraft
+    connect(APPLICATION, &Application::updateAllowedChanged, this, &PrismExternalUpdater::updatesAllowedChanged);
 
     priv->timeout.setSingleShot(true);
     connect(&priv->timeout, &QTimer::timeout, this,
@@ -134,10 +137,10 @@ void PrismExternalUpdater::checkForUpdates(bool triggeredByUser)
     exeName = QString("bin/%1").arg(exeName);
 #endif
 
-    QStringList args = { "--check-only", "--dir", priv->dataDir.absolutePath(), "--debug" };
-    if (priv->allowBeta) {
-        args.append("--pre-release");
-    }
+    // Se le pasa la versión exacta para que compare con lo que de verdad está instalado (con sufijo de pre-release incluido).
+    // Las pre-releases siempre se consideran; el actualizador decide cuál toca y el launcher cómo ofrecerla.
+    QStringList args = { "--check-only", "--dir", priv->dataDir.absolutePath(), "--fdzlauncher-version", BuildConfig.printableVersionString(),
+                         "--debug" };
 
     priv->proc = proc;
     connect(proc, &QProcess::errorOccurred, this, [this](QProcess::ProcessError error) {
@@ -217,14 +220,20 @@ void PrismExternalUpdater::finishCheck(int exitCode, QProcess::ExitStatus exitSt
             {
                 auto [firstLine, remainder1] = StringUtils::splitFirst(stdOutput, '\n');
                 auto [secondLine, remainder2] = StringUtils::splitFirst(remainder1, '\n');
-                auto [thirdLine, releaseNotes] = StringUtils::splitFirst(remainder2, '\n');
+                auto [thirdLine, remainder3] = StringUtils::splitFirst(remainder2, '\n');
+                auto [fourthLine, releaseNotes] = StringUtils::splitFirst(remainder3, '\n');
                 auto versionName = StringUtils::splitFirst(firstLine, ": ").second.trimmed();
                 auto versionTag = StringUtils::splitFirst(secondLine, ": ").second.trimmed();
                 auto releaseTimestamp = QDateTime::fromString(StringUtils::splitFirst(thirdLine, ": ").second.trimmed(), Qt::ISODate);
-                qDebug() << "Update available:" << versionName << versionTag << releaseTimestamp;
+                const bool preRelease = StringUtils::splitFirst(fourthLine, ": ").second.trimmed() == "true";
+                qDebug() << "Update available:" << versionName << versionTag << releaseTimestamp << "pre-release:" << preRelease;
                 qDebug() << "Update release notes:" << releaseNotes;
 
-                offerUpdate(versionName, versionTag, releaseNotes, triggeredByUser);
+                if (versionTag.isEmpty()) {
+                    qWarning() << "The updater reported an update without a version tag; ignoring it.";
+                    break;
+                }
+                offerUpdate(versionTag, preRelease, triggeredByUser);
             }
             break;
         default:
@@ -254,51 +263,93 @@ double PrismExternalUpdater::getUpdateCheckInterval()
     return 0;  // en cada inicio
 }
 
+// Las pre-releases ya no dependen de una opción: siempre se ofrecen, como aviso opcional.
 bool PrismExternalUpdater::getBetaAllowed()
 {
-    return priv->allowBeta;
+    return true;
 }
 
 void PrismExternalUpdater::setAutomaticallyChecksForUpdates([[maybe_unused]] bool check) {}
 
 void PrismExternalUpdater::setUpdateCheckInterval([[maybe_unused]] double seconds) {}
 
-void PrismExternalUpdater::setBetaAllowed(bool allowed)
-{
-    priv->allowBeta = allowed;
-    priv->settings->setValue("auto_beta", allowed);
-    priv->settings->sync();
-}
+void PrismExternalUpdater::setBetaAllowed([[maybe_unused]] bool allowed) {}
 
-void PrismExternalUpdater::offerUpdate(const QString& versionName,
-                                       const QString& versionTag,
-                                       const QString& releaseNotes,
-                                       const bool triggeredByUser) const
+void PrismExternalUpdater::offerUpdate(const QString& versionTag, bool preRelease, bool triggeredByUser)
 {
-    priv->settings->beginGroup("skip");
-    auto shouldSkip = !triggeredByUser && priv->settings->value(versionTag, false).toBool();
-    priv->settings->endGroup();
-
-    if (shouldSkip) {
+    if (!preRelease) {
+        // Versión normal: obligatoria. Sin diálogo y sin opción de omitir; el actualizador muestra solo el progreso.
+        qInfo() << "Mandatory update to" << versionTag;
+        installWhenPossible(versionTag);
         return;
     }
 
-    UpdateAvailableDialog dlg(BuildConfig.printableVersionString(), versionName, releaseNotes);
+    // Pre-release: opcional. Si el jugador la omitió, no se le vuelve a ofrecer en los inicios (sí si pulsa "Buscar actualizaciones").
+    priv->settings->beginGroup("skip");
+    const bool skipped = priv->settings->value(versionTag, false).toBool();
+    priv->settings->endGroup();
+    if (skipped && !triggeredByUser) {
+        qInfo() << "Pre-release" << versionTag << "was skipped by the player, not offering it again";
+        return;
+    }
 
-    auto result = dlg.exec();
-    qDebug() << "offer dlg result" << result;
+    QMessageBox box(QMessageBox::Question, tr("Test version available"),
+                    tr("A test version of %1 is available: %2\nYou have version %3.\n\nDo you want to update?")
+                        .arg(BuildConfig.LAUNCHER_DISPLAYNAME, versionTag, BuildConfig.printableVersionString()),
+                    QMessageBox::NoButton, priv->parent);
+    auto updateButton = box.addButton(tr("Update"), QMessageBox::AcceptRole);
+    box.addButton(tr("Skip"), QMessageBox::RejectRole);
+    box.setDefaultButton(updateButton);
+    box.setMinimumWidth(460);
+    box.adjustSize();
+    box.exec();
+    const bool update = box.clickedButton() == updateButton;
+    qDebug() << "Pre-release offer for" << versionTag << "-> update:" << update;
 
     priv->settings->beginGroup("skip");
-    if (result == UpdateAvailableDialog::Skip) {
-        priv->settings->setValue(versionTag, true);
-    } else {
-        if (result == UpdateAvailableDialog::Install) {
-            performUpdate(versionTag);
-        }
+    if (update) {
         priv->settings->remove(versionTag);
+    } else {
+        priv->settings->setValue(versionTag, true);
     }
     priv->settings->endGroup();
     priv->settings->sync();
+
+    if (update) {
+        installWhenPossible(versionTag);
+    }
+}
+
+void PrismExternalUpdater::installWhenPossible(const QString& versionTag)
+{
+    if (APPLICATION->updatesAreAllowed()) {
+        performUpdate(versionTag);
+        return;
+    }
+
+    // Hay una partida en curso: no se toca nada hasta que termine
+    qInfo() << "Minecraft is running; the update to" << versionTag << "will be installed when it closes";
+    const bool alreadyWaiting = !priv->pendingTag.isEmpty();
+    priv->pendingTag = versionTag;
+    if (!alreadyWaiting || priv->triggeredByUser) {
+        auto box = new QMessageBox(QMessageBox::Information, tr("Update pending"), tr("The launcher will update when you close Minecraft."),
+                                   QMessageBox::Ok, priv->parent);
+        box->setAttribute(Qt::WA_DeleteOnClose);
+        box->setMinimumWidth(460);
+        box->adjustSize();
+        box->open();  // sin bloquear: la partida y el launcher siguen funcionando
+    }
+}
+
+void PrismExternalUpdater::updatesAllowedChanged(bool allowed)
+{
+    if (!allowed || priv->pendingTag.isEmpty()) {
+        return;
+    }
+    auto versionTag = priv->pendingTag;
+    priv->pendingTag.clear();
+    qInfo() << "Minecraft closed; installing the pending update to" << versionTag;
+    performUpdate(versionTag);
 }
 
 void PrismExternalUpdater::performUpdate(const QString& versionTag) const
@@ -315,16 +366,20 @@ void PrismExternalUpdater::performUpdate(const QString& versionTag) const
     exeName = QString("bin/%1").arg(exeName);
 #endif
 
-    QStringList args = { "--dir", priv->dataDir.absolutePath(), "--install-version", versionTag };
-    if (priv->allowBeta) {
-        args.append("--pre-release");
-    }
+    QStringList args = { "--dir",
+                         priv->dataDir.absolutePath(),
+                         "--fdzlauncher-version",
+                         BuildConfig.printableVersionString(),
+                         "--install-version",
+                         versionTag };
 
     proc.setProgram(priv->appDir.absoluteFilePath(exeName));
     proc.setArguments(args);
     auto result = proc.startDetached();
     if (!result) {
-        qDebug() << "Failed to start updater:" << proc.error() << proc.errorString();
+        // Si el actualizador no arranca, el launcher sigue abierto con la versión instalada
+        qWarning() << "Failed to start updater:" << proc.error() << proc.errorString();
+        return;
     }
     QCoreApplication::exit();
 }
