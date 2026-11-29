@@ -551,7 +551,7 @@ void FdzMainWindow::buildDrawer()
 
     layout->addWidget(makeLabel(menu, "FdzSection", tr("LAUNCHER")));
     auto settingsButton = makeDrawerButton(menu, tr("Ajustes"));
-    connect(settingsButton, &QToolButton::clicked, this, [this] { showSettings("global-settings"); });
+    connect(settingsButton, &QToolButton::clicked, this, [this] { showSettings("launcher-settings"); });
     layout->addWidget(settingsButton);
 
     auto accountsButton = makeDrawerButton(menu, tr("Cuentas"));
