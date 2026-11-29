@@ -193,10 +193,15 @@ PrismUpdaterApp::PrismUpdaterApp(int& argc, char** argv) : QApplication(argc, ar
 
     {  // setup logging
         FS::ensureFolderPathExists(FS::PathCombine(m_dataPath, "logs"));
-        static const QString baseLogFile = BuildConfig.LAUNCHER_NAME + "Updater" + (m_checkOnly ? "-CheckOnly" : "") + "-%0.log";
+        // FDZ Launcher: el chequeo de cada inicio (--check-only) tiene sus propios archivos (FDZLauncherUpdater-CheckOnly-N.log),
+        // así no empuja fuera de la rotación el log de la instalación (FDZLauncherUpdater-N.log). Antes se leía m_checkOnly
+        // sin haberse asignado todavía, y los dos tipos compartían los mismos archivos.
+        static const QString baseLogFile =
+            BuildConfig.LAUNCHER_NAME + "Updater" + (parser.isSet("check-only") ? "-CheckOnly" : "") + "-%0.log";
         static const QString logBase = FS::PathCombine(m_dataPath, "logs", baseLogFile);
 
-        if (FS::ensureFolderPathExists("logs")) {  // enough history to track both launches of the updater during a portable install
+        // También se ensuciaba la carpeta de trabajo con un "logs" vacío: la rotación va en la carpeta de logs de los datos
+        if (FS::ensureFolderPathExists(FS::PathCombine(m_dataPath, "logs"))) {  // enough history to track both launches of the updater during a portable install
             FS::move(logBase.arg(1), logBase.arg(2));
             FS::move(logBase.arg(0), logBase.arg(1));
         }
