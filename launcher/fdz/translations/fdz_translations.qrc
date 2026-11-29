@@ -1,0 +1,7 @@
+<RCC>
+    <qresource prefix="/fdz/translations">
+        <file>mmc_es.qm</file>
+        <file>qtbase_es.qm</file>
+        <file>fdz_es.qm</file>
+    </qresource>
+</RCC>

@@ -51,6 +51,7 @@
 #include "ui/GuiUtil.h"
 #include "ui/InstanceWindow.h"
 #include "ui/MainWindow.h"
+#include "fdz/translations/FdzTranslations.h"
 #include "fdz/ui/FdzMainWindow.h"
 #include "ui/ToolTipFilter.h"
 #include "ui/ViewLogWindow.h"
@@ -1010,6 +1011,8 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
     {
         m_translations.reset(new TranslationsModel("translations"));
         m_translations->downloadIndex();
+        // FDZ Launcher: español incluido en el ejecutable (funciona sin internet y desde el primer inicio)
+        FdzTranslations::install(!m_settings->get("UseSystemLocale").toBool());
         qInfo() << "Your language is" << m_translations->selectedLanguage();
         qInfo() << "<> Translations loaded.";
     }

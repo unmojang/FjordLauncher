@@ -765,6 +765,8 @@ endif()
 
 SET(LAUNCHER_SOURCES
     # FDZ Launcher: ventana principal para jugadores
+    fdz/translations/FdzTranslations.h
+    fdz/translations/FdzTranslations.cpp
     fdz/ui/FdzMainWindow.h
     fdz/ui/FdzMainWindow.cpp
     fdz/ui/FdzPalette.h
@@ -1227,6 +1229,7 @@ qt_add_resources(LAUNCHER_RESOURCES
     resources/flat_white/flat_white.qrc
     resources/documents/documents.qrc
     resources/shaders/shaders.qrc
+    fdz/translations/fdz_translations.qrc
     "${CMAKE_CURRENT_BINARY_DIR}/../${Launcher_Branding_LogoQRC}"
 )
 
