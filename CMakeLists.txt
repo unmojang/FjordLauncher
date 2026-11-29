@@ -179,12 +179,11 @@ set(Launcher_LOGIN_CALLBACK_URL "https://prismlauncher.org/successful-login" CAC
 set(Launcher_LEGACY_FMLLIBS_BASE_URL "https://files.prismlauncher.org/fmllibs/" CACHE STRING "URL for legacy (<=1.5.2) FML Libraries.")
 
 ######## Set version numbers ########
-set(Launcher_VERSION_MAJOR 11)
-set(Launcher_VERSION_MINOR 1)
-set(Launcher_VERSION_PATCH 1)
-set(Launcher_VERSION_DOWNSTREAM 0)
+# FDZ Launcher: la versión sale del tag de la Release (lo pasa release.yml); sin tag es 1.0.0. Ver cmake/FdzVersion.cmake
+set(Launcher_VERSION_TAG "" CACHE STRING "Tag de la Release que se está compilando (X.Y.Z o X.Y.Z-sufijo). Vacío en builds locales y de PR.")
+include(FdzVersion)
 
-set(Launcher_VERSION_NAME "${Launcher_VERSION_MAJOR}.${Launcher_VERSION_MINOR}.${Launcher_VERSION_PATCH}.${Launcher_VERSION_DOWNSTREAM}")
+set(Launcher_VERSION_NAME "${Launcher_VERSION_STRING}")
 set(Launcher_VERSION_NAME4 "${Launcher_VERSION_MAJOR}.${Launcher_VERSION_MINOR}.${Launcher_VERSION_PATCH}.${Launcher_VERSION_DOWNSTREAM}")
 set(Launcher_VERSION_NAME4_COMMA "${Launcher_VERSION_MAJOR},${Launcher_VERSION_MINOR},${Launcher_VERSION_PATCH},${Launcher_VERSION_DOWNSTREAM}")
 

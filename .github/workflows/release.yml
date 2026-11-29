@@ -20,6 +20,7 @@ jobs:
     with:
       build-type: Release
       environment: Release
+      version-tag: ${{ github.ref_name }}
     secrets: inherit
 
   create_release:

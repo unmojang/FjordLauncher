@@ -17,6 +17,10 @@ on:
       environment:
         description: Deployment environment to run under
         type: string
+      version-tag:
+        description: Tag de la Release que se compila (X.Y.Z o X.Y.Z-sufijo). Vacío en builds de prueba.
+        type: string
+        default: ""
   workflow_dispatch:
     inputs:
       build-type:
@@ -68,6 +72,7 @@ jobs:
       BUILD_PLATFORM: official
       BUILD_TYPE: ${{ inputs.build-type || 'Debug' }}
       CMAKE_PRESET: ${{ matrix.cmake-preset }}
+      LAUNCHER_VERSION_TAG: ${{ inputs.version-tag || '' }}
 
       MACOSX_DEPLOYMENT_TARGET: ${{ matrix.macosx-deployment-target }}
 

@@ -64,6 +64,10 @@ class Config {
     int VERSION_PATCH;
     /// The downstream version number, used by Fjord Launcher
     int VERSION_DOWNSTREAM;
+    /// The full version as the player sees it ("1.0.1", "1.1.0-beta.1"). In Release builds it is the tag of the Release.
+    QString VERSION_STRING;
+    /// True when VERSION_STRING comes from a Release tag, false for local and PR builds.
+    bool VERSION_IS_RELEASE = false;
 
     /**
      * The version channel
