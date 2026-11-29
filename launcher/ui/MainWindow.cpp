@@ -662,12 +662,14 @@ void MainWindow::repopulateAccountsMenu()
     accountsButtonMenu->addActions(ui->accountsMenu->actions());
 }
 
-void MainWindow::updatesAllowedChanged(bool allowed)
+void MainWindow::updatesAllowedChanged([[maybe_unused]] bool allowed)
 {
     if (!APPLICATION->updaterEnabled()) {
         return;
     }
-    ui->actionCheckUpdate->setEnabled(allowed);
+    // FDZ Launcher: "Buscar actualizaciones" siempre está disponible, igual que en la ventana nueva. Con una partida en curso
+    // el actualizador no actualiza: avisa y espera a que se cierre Minecraft (ver PrismExternalUpdater::installWhenPossible).
+    ui->actionCheckUpdate->setEnabled(true);
 }
 
 /*
