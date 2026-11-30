@@ -19,6 +19,7 @@
 #include <QWidget>
 #include <memory>
 
+#include "fdz/modpacks/FdzNews.h"
 #include "fdz/modpacks/FdzPackIndex.h"
 #include "net/NetJob.h"
 #include "settings/SettingsObject.h"
@@ -94,6 +95,12 @@ class FdzMainWindow : public QWidget {
     const FdzPackEntry* remoteEntryFor(BaseInstance* instance) const;
     QPixmap packPixmap(const FdzPackEntry* remote, BaseInstance* instance) const;
     void installAndPlay(const FdzPackEntry& entry);
+
+    // Noticias del pack seleccionado (news.json del pack): el título de la más reciente en el pie y todas al hacer clic.
+    QString selectedPackId() const;
+    QString selectedPackName() const;
+    void refreshNews();
+    void updateNewsLabel();
     BaseInstance* selectedInstance() const;
     void refreshPackCard();
     void updateInstanceMenu();
@@ -143,6 +150,10 @@ class FdzMainWindow : public QWidget {
     QPointer<FdzPackIndexTask> m_indexTask;
     QTimer* m_indexTimer = nullptr;
     QHash<QString, QPixmap> m_packIcons;  // íconos de los packs del repo, por id
+    QHash<QString, QList<FdzPack::NewsItem>> m_news;  // noticias ya consultadas, por id de pack
+    QHash<QString, qint64> m_newsFetchedAt;           // cuándo se consultaron (ms desde 1970), para no repetir seguido
+    QPointer<FdzNewsTask> m_newsTask;
+    QString m_newsTaskPack;
     bool m_installing = false;
     QLabel* m_statusDot = nullptr;
     QLabel* m_statusLabel = nullptr;

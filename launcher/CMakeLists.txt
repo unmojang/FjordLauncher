@@ -577,6 +577,8 @@ set(FDZ_MODPACK_SOURCES
     fdz/modpacks/FdzServersDat.cpp
     fdz/modpacks/FdzWorlds.h
     fdz/modpacks/FdzWorlds.cpp
+    fdz/modpacks/FdzNews.h
+    fdz/modpacks/FdzNews.cpp
 )
 
 set(TECHNIC_SOURCES
@@ -790,6 +792,8 @@ SET(LAUNCHER_SOURCES
     fdz/ui/FdzMainWindow.cpp
     fdz/ui/FdzMemoryDialog.h
     fdz/ui/FdzMemoryDialog.cpp
+    fdz/ui/FdzNewsDialog.h
+    fdz/ui/FdzNewsDialog.cpp
     fdz/ui/FdzPalette.h
     fdz/ui/FdzTheme.h
     fdz/ui/FdzTheme.cpp

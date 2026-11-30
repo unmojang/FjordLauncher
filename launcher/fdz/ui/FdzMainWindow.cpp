@@ -8,6 +8,7 @@
 #include <QAction>
 #include <QApplication>
 #include <QCloseEvent>
+#include <QDateTime>
 #include <QFrame>
 #include <QGraphicsDropShadowEffect>
 #include <QGuiApplication>
@@ -35,6 +36,7 @@
 #include "BuildConfig.h"
 #include "DesktopServices.h"
 #include "FdzMemoryDialog.h"
+#include "FdzNewsDialog.h"
 #include "FdzPalette.h"
 #include "FileSystem.h"
 #include "InstanceCopyTask.h"
@@ -601,6 +603,18 @@ QWidget* FdzMainWindow::buildBottomArea()
     footer->addStretch(1);
     m_newsLabel = makeLabel(area, "FdzFooter", tr("Todavía no hay noticias de este modpack."));
     m_newsLabel->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+    m_newsLabel->setTextFormat(Qt::RichText);
+    m_newsLabel->setCursor(Qt::ArrowCursor);
+    QPalette newsPalette = m_newsLabel->palette();
+    newsPalette.setColor(QPalette::Link, Fdz::kAccentSoft);
+    m_newsLabel->setPalette(newsPalette);
+    connect(m_newsLabel, &QLabel::linkActivated, this, [this](const QString&) {
+        const QList<FdzPack::NewsItem> news = m_news.value(selectedPackId());
+        if (!news.isEmpty()) {
+            FdzNewsDialog dialog(selectedPackName(), news, this);
+            dialog.exec();
+        }
+    });
     footer->addWidget(m_newsLabel);
     layout->addLayout(footer);
     return area;
@@ -917,6 +931,7 @@ void FdzMainWindow::selectInstance(const QString& id)
     refreshPackCard();
     refreshPlayTime();
     refreshServerStatus();
+    refreshNews();
 }
 
 BaseInstance* FdzMainWindow::selectedInstance() const
@@ -1206,6 +1221,78 @@ void FdzMainWindow::applyPackIcons()
             item->setIcon(QIcon(m_packIcons.value(packId)));
     }
     refreshPackCard();
+}
+
+QString FdzMainWindow::selectedPackId() const
+{
+    if (auto instance = selectedInstance())
+        return instance->isFdzPack() ? instance->getManagedPackID() : QString();
+    if (const FdzPackEntry* remote = selectedRemote())
+        return remote->id;
+    return QString();
+}
+
+QString FdzMainWindow::selectedPackName() const
+{
+    if (auto instance = selectedInstance())
+        return instance->name();
+    if (const FdzPackEntry* remote = selectedRemote())
+        return remote->name;
+    return QString();
+}
+
+void FdzMainWindow::refreshNews()
+{
+    const QString id = selectedPackId();
+    if (id.isEmpty()) {
+        m_newsLabel->setText(tr("Este modpack no tiene noticias."));
+        return;
+    }
+    updateNewsLabel();
+
+    // Se consultan al elegir el pack, y no más de una vez cada 5 minutos por pack.
+    constexpr qint64 kNewsRefreshMs = 5 * 60 * 1000;
+    const qint64 now = QDateTime::currentMSecsSinceEpoch();
+    if (m_newsFetchedAt.contains(id) && now - m_newsFetchedAt.value(id) < kNewsRefreshMs)
+        return;
+    if (m_newsTask && m_newsTaskPack == id)
+        return;
+    if (m_newsTask)
+        m_newsTask->abort();
+
+    auto* task = new FdzNewsTask(id, FdzPackIndex::packUrl(QUrl(BuildConfig.FDZ_PACKS_URL), id));
+    m_newsTask = task;
+    m_newsTaskPack = id;
+    connect(task, &Task::succeeded, this, [this, task, id] {
+        m_news.insert(id, task->news());
+        m_newsFetchedAt.insert(id, QDateTime::currentMSecsSinceEpoch());
+        if (selectedPackId() == id)
+            updateNewsLabel();
+    });
+    connect(task, &Task::failed, this, [this, id] {
+        // Sin noticias (el pack no tiene news.json) o sin conexión y sin copia: se queda el mensaje de "no hay".
+        m_news.insert(id, QList<FdzPack::NewsItem>());
+        m_newsFetchedAt.insert(id, QDateTime::currentMSecsSinceEpoch());
+        if (selectedPackId() == id)
+            updateNewsLabel();
+    });
+    connect(task, &Task::finished, task, &QObject::deleteLater);
+    task->start();
+}
+
+void FdzMainWindow::updateNewsLabel()
+{
+    const QString id = selectedPackId();
+    const QList<FdzPack::NewsItem> news = m_news.value(id);
+    if (news.isEmpty()) {
+        m_newsLabel->setText(m_newsFetchedAt.contains(id) ? tr("Todavía no hay noticias de este modpack.") : tr("Buscando noticias…"));
+        m_newsLabel->setCursor(Qt::ArrowCursor);
+        return;
+    }
+    const FdzPack::NewsItem& latest = news.first();
+    m_newsLabel->setText(tr("Novedades: <a href=\"noticias\">%1</a> · %2")
+                             .arg(latest.title.toHtmlEscaped().replace(' ', "&nbsp;"), latest.date.toHtmlEscaped()));
+    m_newsLabel->setCursor(Qt::PointingHandCursor);
 }
 
 const FdzPackEntry* FdzMainWindow::selectedRemote() const
