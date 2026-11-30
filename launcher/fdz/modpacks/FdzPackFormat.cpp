@@ -5,6 +5,7 @@
 
 #include "FdzPackFormat.h"
 
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QRegularExpression>
@@ -103,6 +104,19 @@ bool isSafeRelativePath(const QString& path)
             return false;
     }
     return true;
+}
+
+bool isValidServerAddress(const QString& address)
+{
+    // host (letras, números, puntos y guiones) o [ipv6], con puerto opcional.
+    static const QRegularExpression re(R"(^([A-Za-z0-9]([A-Za-z0-9.-]{0,251}[A-Za-z0-9])?|\[[0-9A-Fa-f:]{2,45}\])(:[0-9]{1,5})?$)");
+    const auto match = re.match(address);
+    if (!match.hasMatch())
+        return false;
+    if (match.captured(3).isEmpty())
+        return true;
+    const int port = match.captured(3).mid(1).toInt();
+    return port >= 1 && port <= 65535;
 }
 
 QString ModMeta::installPath(const QString& metafilePath, const QString& filename)
@@ -235,6 +249,29 @@ bool parsePackMeta(const QByteArray& data, PackMeta& out, QString& error)
     out.notes = root.value("notas").toString();
     out.updated = root.value("actualizado").toString();
     out.ramMinMb = root.value("ram-minima-mb").toInt(0);
+
+    // "servidor" es opcional; si está, tiene que estar bien (una dirección rota no debe terminar en servers.dat).
+    if (root.contains("servidor")) {
+        const QJsonObject server = root.value("servidor").toObject();
+        out.server.address = server.value("direccion").toString().trimmed();
+        out.server.name = server.value("nombre").toString().trimmed();
+        if (!isValidServerAddress(out.server.address)) {
+            error = QObject::tr("fdz.json tiene una dirección de servidor no válida.");
+            return false;
+        }
+        if (out.server.name.isEmpty() || out.server.name.size() > 100) {
+            error = QObject::tr("fdz.json tiene un nombre de servidor no válido.");
+            return false;
+        }
+        for (const auto& value : server.value("direcciones-anteriores").toArray()) {
+            const QString previous = value.toString().trimmed();
+            if (!isValidServerAddress(previous)) {
+                error = QObject::tr("fdz.json tiene una dirección anterior de servidor no válida.");
+                return false;
+            }
+            out.server.previousAddresses.append(previous);
+        }
+    }
 
     const QJsonObject loader = root.value("loader").toObject();
     out.loaderType = loader.value("tipo").toString().toLower();

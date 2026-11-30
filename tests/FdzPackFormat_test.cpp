@@ -245,6 +245,56 @@ version = "5Tdb8ziQ"
         QCOMPARE(meta.notes, QString("Se agregó X"));
     }
 
+    void parsesServerOfThePack()
+    {
+        auto make = [](const QString& server) {
+            return QString("{ \"formato\": 1, \"id\": \"keo\", \"nombre\": \"K\", \"version\": \"1\", \"minecraft\": \"1.21.1\", "
+                           "\"loader\": { \"tipo\": \"fabric\", \"version\": \"0.16\" }%1 }")
+                .arg(server)
+                .toUtf8();
+        };
+        FdzPack::PackMeta meta;
+        QString error;
+
+        // sin servidor es válido
+        QVERIFY(FdzPack::parsePackMeta(make(""), meta, error));
+        QVERIFY(!meta.server.isValid());
+
+        QVERIFY2(FdzPack::parsePackMeta(make(", \"servidor\": { \"nombre\": \"FDZ\", \"direccion\": \"play.fdz.example\", "
+                                             "\"direcciones-anteriores\": [ \"1.2.3.4\", \"viejo.example:25570\" ] }"),
+                                        meta, error),
+                 qPrintable(error));
+        QVERIFY(meta.server.isValid());
+        QCOMPARE(meta.server.name, QString("FDZ"));
+        QCOMPARE(meta.server.address, QString("play.fdz.example"));
+        QCOMPARE(meta.server.previousAddresses, QStringList({ "1.2.3.4", "viejo.example:25570" }));
+
+        // una dirección rota o sin nombre invalida el fdz.json: no debe llegar a servers.dat
+        QVERIFY(!FdzPack::parsePackMeta(make(", \"servidor\": { \"nombre\": \"FDZ\", \"direccion\": \"con espacio\" }"), meta, error));
+        QVERIFY(!FdzPack::parsePackMeta(make(", \"servidor\": { \"nombre\": \"\", \"direccion\": \"play.fdz.example\" }"), meta, error));
+        QVERIFY(!FdzPack::parsePackMeta(make(", \"servidor\": { \"nombre\": \"FDZ\" }"), meta, error));
+        QVERIFY(!FdzPack::parsePackMeta(make(", \"servidor\": { \"nombre\": \"FDZ\", \"direccion\": \"a.example\", "
+                                             "\"direcciones-anteriores\": [ \"mal formato!\" ] }"),
+                                        meta, error));
+    }
+
+    void serverAddressValidation()
+    {
+        QVERIFY(FdzPack::isValidServerAddress("play.fdz.example"));
+        QVERIFY(FdzPack::isValidServerAddress("play.fdz.example:25570"));
+        QVERIFY(FdzPack::isValidServerAddress("192.168.1.10"));
+        QVERIFY(FdzPack::isValidServerAddress("localhost"));
+        QVERIFY(FdzPack::isValidServerAddress("[::1]:25565"));
+        QVERIFY(!FdzPack::isValidServerAddress(""));
+        QVERIFY(!FdzPack::isValidServerAddress("con espacio.example"));
+        QVERIFY(!FdzPack::isValidServerAddress("host:0"));
+        QVERIFY(!FdzPack::isValidServerAddress("host:99999"));
+        QVERIFY(!FdzPack::isValidServerAddress("host:abc"));
+        QVERIFY(!FdzPack::isValidServerAddress("-empieza.example"));
+        QVERIFY(!FdzPack::isValidServerAddress("a/b.example"));
+        QVERIFY(!FdzPack::isValidServerAddress("host;rm -rf"));
+    }
+
     void rejectsBadPackMeta()
     {
         FdzPack::PackMeta meta;

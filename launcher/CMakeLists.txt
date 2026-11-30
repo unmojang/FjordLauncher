@@ -573,6 +573,8 @@ set(FDZ_MODPACK_SOURCES
     fdz/modpacks/FdzInstanceCreationTask.cpp
     fdz/modpacks/FdzPackSyncStep.h
     fdz/modpacks/FdzPackSyncStep.cpp
+    fdz/modpacks/FdzServersDat.h
+    fdz/modpacks/FdzServersDat.cpp
 )
 
 set(TECHNIC_SOURCES

@@ -5,11 +5,13 @@
 
 #include "FdzInstanceCreationTask.h"
 
+#include <QDebug>
 #include <QDir>
 #include <algorithm>
 
 #include "FileSystem.h"
 #include "SysInfo.h"
+#include "fdz/modpacks/FdzServersDat.h"
 #include "minecraft/MinecraftInstance.h"
 #include "minecraft/PackProfile.h"
 #include "settings/INISettingsObject.h"
@@ -112,6 +114,13 @@ void FdzInstanceCreationTask::onSynced()
     instance->settings()->set("MaxMemAlloc", memory.maxMb);
 
     instance->saveNow();
+
+    // El servidor del pack queda en la lista de multijugador desde el primer arranque.
+    if (meta.server.isValid()) {
+        const auto result = FdzPack::ensureServerInFile(FS::PathCombine(m_stagingPath, "minecraft", "servers.dat"), meta.server);
+        if (result == FdzPack::ServersFileResult::Failed)
+            qWarning() << "No se pudo agregar el servidor del modpack a servers.dat";
+    }
 
     setName(meta.name);  // así la carpeta de la instancia se llama como el pack
     emitSucceeded();

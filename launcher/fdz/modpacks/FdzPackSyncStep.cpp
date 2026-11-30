@@ -12,6 +12,7 @@
 #include "SysInfo.h"
 #include "fdz/modpacks/FdzInstanceCreationTask.h"
 #include "fdz/modpacks/FdzPackIndex.h"
+#include "fdz/modpacks/FdzServersDat.h"
 #include "minecraft/MinecraftInstance.h"
 #include "minecraft/PackProfile.h"
 
@@ -70,8 +71,29 @@ void FdzPackSyncStep::onFinished()
             break;
     }
 
-    if (m_task->hasMeta())
+    if (m_task->hasMeta()) {
         applyToInstance(m_task->meta());
+
+        // El servidor del pack va a la lista de multijugador al actualizar (no en cada arranque: si el jugador
+        // borra la entrada, no se le vuelve a poner hasta la próxima actualización).
+        const FdzPack::ServerInfo& server = m_task->meta().server;
+        if (m_task->outcome() == FdzPackSyncTask::Outcome::Updated && server.isValid()) {
+            switch (FdzPack::ensureServerInFile(FS::PathCombine(m_instance->gameRoot(), "servers.dat"), server)) {
+                case FdzPack::ServersFileResult::Added:
+                    emit logLine(tr("Se agregó el servidor %1 a la lista de multijugador.").arg(server.name), MessageLevel::Launcher);
+                    break;
+                case FdzPack::ServersFileResult::Updated:
+                    emit logLine(tr("Se actualizó la dirección del servidor %1 en la lista de multijugador.").arg(server.name),
+                                 MessageLevel::Launcher);
+                    break;
+                case FdzPack::ServersFileResult::Failed:
+                    emit logLine(tr("No se pudo agregar el servidor %1 a la lista de multijugador.").arg(server.name), MessageLevel::Warning);
+                    break;
+                case FdzPack::ServersFileResult::Unchanged:
+                    break;
+            }
+        }
+    }
     m_task.reset();
     emitSucceeded();
 }

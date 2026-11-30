@@ -21,6 +21,7 @@
 #include <QCryptographicHash>
 #include <QList>
 #include <QString>
+#include <QStringList>
 #include <QUrl>
 
 namespace FdzPack {
@@ -84,6 +85,18 @@ struct ModMeta {
     static QString installPath(const QString& metafilePath, const QString& filename);
 };
 
+/** El servidor de juego del pack, para dejarlo en la lista de multijugador (ver FdzServersDat.h). */
+struct ServerInfo {
+    QString name;
+    QString address;                 // "host" o "host:puerto"
+    QStringList previousAddresses;   // direcciones que tuvo antes: sirven para actualizar la entrada si cambia
+
+    bool isValid() const { return !address.isEmpty(); }
+};
+
+/** true si es un "host" o "host:puerto" razonable (sin espacios ni caracteres raros). */
+bool isValidServerAddress(const QString& address);
+
 /** fdz.json: datos propios de FDZ de un pack. */
 struct PackMeta {
     static constexpr int kFormat = 1;
@@ -97,6 +110,7 @@ struct PackMeta {
     QString loaderType;  // neoforge, forge, fabric o quilt
     QString loaderVersion;
     int ramMinMb = 0;  // mínimo de RAM para este pack (0 = sin mínimo)
+    ServerInfo server;  // vacío si el pack no tiene servidor
     QString notes;     // notas de la última actualización
     QString updated;
 };
