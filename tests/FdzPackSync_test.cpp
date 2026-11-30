@@ -115,6 +115,19 @@ class FdzPackSyncTest : public QObject {
         QVERIFY(back.find("MODS/X.JAR"));  // sin distinguir mayúsculas
     }
 
+    void ramMinimumComesFromSavedMeta()
+    {
+        InstalledState state;
+        QCOMPARE(state.ramMinimumMb(), 0);  // sin datos guardados
+
+        state.metaText = QString("{ \"formato\": 1, \"id\": \"keo\", \"nombre\": \"K\", \"version\": \"1\", \"minecraft\": \"1.21.1\", "
+                                 "\"loader\": { \"tipo\": \"fabric\", \"version\": \"0.16\" }, \"ram-minima-mb\": 6144 }");
+        QCOMPARE(state.ramMinimumMb(), 6144);
+
+        state.metaText = "esto no es json";
+        QCOMPARE(state.ramMinimumMb(), 0);
+    }
+
     void stateRejectsDamagedFiles()
     {
         InstalledState out;

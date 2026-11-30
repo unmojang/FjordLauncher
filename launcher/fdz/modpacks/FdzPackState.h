@@ -58,6 +58,9 @@ struct InstalledState {
     QList<FileRecord> files;
     QList<SkippedMeta> skipped;  // mods que no van en el cliente (solo servidor)
 
+    /** Mínimo de RAM que fija el pack instalado (de su fdz.json guardado); 0 si no hay o no se entiende. */
+    int ramMinimumMb() const;
+
     const FileRecord* find(const QString& path) const;
     const SkippedMeta* findSkipped(const QString& source) const;
 

@@ -39,6 +39,12 @@ Memory memoryForPack(int packMinMb, int defaultMaxMb);
 /** RAM máxima tras actualizar el pack: la que tenga el jugador, salvo que el pack ahora pida más. Nunca baja. */
 int maxMemoryAfterUpdate(int currentMaxMb, int packMinMb);
 
+/**
+ * RAM máxima que el jugador puede elegir: entre el mínimo del pack y la RAM del PC (si no se conoce, sin
+ * tope). Si el PC tiene menos que el mínimo del pack, manda el mínimo.
+ */
+int clampMemory(int requestedMb, int packMinMb, int totalRamMb);
+
 }  // namespace FdzPack
 
 class FdzInstanceCreationTask : public InstanceTask {

@@ -1220,7 +1220,7 @@ LaunchTask* MinecraftInstance::createLaunchTask(AuthSessionPtr session, Minecraf
 
     // FDZ Launcher: un modpack de FDZ se sincroniza con el repo (instala, repara y actualiza) antes de preparar
     // el juego. Con "Jugar sin conexión" se salta, porque ahí no hay red a la que consultar.
-    if (isManagedPack() && getManagedPackType() == "fdz" && session->launchMode != LaunchMode::Offline) {
+    if (isFdzPack() && session->launchMode != LaunchMode::Offline) {
         process->appendStep(makeShared<FdzPackSyncStep>(pptr));
     }
 

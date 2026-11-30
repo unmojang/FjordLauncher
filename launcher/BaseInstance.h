@@ -162,6 +162,8 @@ class BaseInstance : public QObject {
     QString getWrapperCommand();
 
     bool isManagedPack() const;
+    /** FDZ Launcher: modpack cerrado de FDZ; el jugador no puede editar la instancia (ver InstancePageProvider). */
+    bool isFdzPack() const;
     QString getManagedPackType() const;
     QString getManagedPackID() const;
     QString getManagedPackName() const;

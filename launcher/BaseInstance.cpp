@@ -159,6 +159,11 @@ bool BaseInstance::isManagedPack() const
     return m_settings->get("ManagedPack").toBool();
 }
 
+bool BaseInstance::isFdzPack() const
+{
+    return isManagedPack() && getManagedPackType() == "fdz";
+}
+
 QString BaseInstance::getManagedPackType() const
 {
     return m_settings->get("ManagedPackType").toString();

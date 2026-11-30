@@ -34,6 +34,7 @@
 #include "BaseInstance.h"
 #include "BuildConfig.h"
 #include "DesktopServices.h"
+#include "FdzMemoryDialog.h"
 #include "FdzPalette.h"
 #include "InstanceCopyTask.h"
 #include "InstanceDirUpdate.h"
@@ -542,10 +543,13 @@ void FdzMainWindow::buildDrawer()
     layout->addWidget(makeLabel(menu, "FdzSection", tr("MODPACK")));
     auto instanceButton = makeDrawerButton(menu, tr("Modpack seleccionado"), true);
     auto instanceMenu = new QMenu(instanceButton);
-    instanceMenu->addAction(tr("Editar"), this, &FdzMainWindow::editSelected);
+    // Los modpacks de FDZ son cerrados: en vez de Editar, Exportar y Copiar solo se ofrece ajustar la memoria
+    // (ver updateInstanceMenu).
+    m_editAction = instanceMenu->addAction(tr("Editar"), this, &FdzMainWindow::editSelected);
+    m_memoryAction = instanceMenu->addAction(tr("Memoria…"), this, &FdzMainWindow::editSelected);
     instanceMenu->addAction(tr("Abrir carpeta"), this, &FdzMainWindow::openSelectedFolder);
-    instanceMenu->addAction(tr("Exportar"), this, &FdzMainWindow::exportSelected);
-    instanceMenu->addAction(tr("Copiar"), this, &FdzMainWindow::copySelected);
+    m_exportAction = instanceMenu->addAction(tr("Exportar"), this, &FdzMainWindow::exportSelected);
+    m_copyAction = instanceMenu->addAction(tr("Copiar"), this, &FdzMainWindow::copySelected);
     instanceMenu->addSeparator();
     instanceMenu->addAction(tr("Borrar"), this, &FdzMainWindow::deleteSelected);
     instanceButton->setMenu(instanceMenu);
@@ -805,8 +809,21 @@ BaseInstance* FdzMainWindow::selectedInstance() const
     return APPLICATION->instances()->getInstanceById(m_selectedId);
 }
 
+void FdzMainWindow::updateInstanceMenu()
+{
+    if (!m_editAction)
+        return;  // el menú todavía no se armó
+    auto instance = selectedInstance();
+    const bool closed = instance && instance->isFdzPack();
+    m_editAction->setVisible(!closed);
+    m_exportAction->setVisible(!closed);
+    m_copyAction->setVisible(!closed);
+    m_memoryAction->setVisible(closed);
+}
+
 void FdzMainWindow::refreshPackCard()
 {
+    updateInstanceMenu();
     auto instance = selectedInstance();
     m_packIcon->setVisible(instance != nullptr);
     if (!instance) {
@@ -923,6 +940,10 @@ void FdzMainWindow::editSelected()
     auto instance = selectedInstance();
     if (!instance)
         return;
+    if (instance->isFdzPack()) {
+        FdzMemoryDialog::edit(instance, this);
+        return;
+    }
     if (instance->canEdit()) {
         APPLICATION->showInstanceWindow(instance);
     } else {
@@ -941,7 +962,7 @@ void FdzMainWindow::openSelectedFolder()
 
 void FdzMainWindow::exportSelected()
 {
-    if (auto instance = selectedInstance()) {
+    if (auto instance = selectedInstance(); instance && !instance->isFdzPack()) {
         ExportInstanceDialog dialog(instance, this);
         dialog.exec();
     }
@@ -950,7 +971,7 @@ void FdzMainWindow::exportSelected()
 void FdzMainWindow::copySelected()
 {
     auto instance = selectedInstance();
-    if (!instance)
+    if (!instance || instance->isFdzPack())
         return;
     CopyInstanceDialog dialog(instance, this);
     if (!dialog.exec())

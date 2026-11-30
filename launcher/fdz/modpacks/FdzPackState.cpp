@@ -30,6 +30,15 @@ QString hashFormatName(QCryptographicHash::Algorithm algorithm)
     }
 }
 
+int InstalledState::ramMinimumMb() const
+{
+    PackMeta meta;
+    QString ignored;
+    if (metaText.isEmpty() || !parsePackMeta(metaText.toUtf8(), meta, ignored))
+        return 0;
+    return meta.ramMinMb;
+}
+
 const FileRecord* InstalledState::find(const QString& path) const
 {
     // Windows no distingue mayúsculas en las rutas.

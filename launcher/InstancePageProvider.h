@@ -29,6 +29,13 @@ class InstancePageProvider : protected QObject, public BasePageProvider {
         QList<BasePage*> values;
         values.append(new LogPage(inst));
         MinecraftInstance* onesix = dynamic_cast<MinecraftInstance*>(inst);
+        if (inst->isFdzPack()) {
+            // FDZ Launcher: modpack cerrado. El jugador solo ve el log de la partida, sus capturas y los otros
+            // logs; ninguna página que cambie versiones, mods, mundos ni ajustes del pack.
+            values.append(new ScreenshotsPage(FS::PathCombine(onesix->gameRoot(), "screenshots")));
+            values.append(new OtherLogsPage("logs", tr("Other Logs"), "Other-Logs", inst));
+            return values;
+        }
         values.append(new VersionPage(onesix));
         values.append(ManagedPackPage::createPage(onesix));
         auto modsPage = new ModFolderPage(onesix, onesix->loaderModList());

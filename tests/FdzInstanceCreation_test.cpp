@@ -40,6 +40,19 @@ class FdzInstanceCreationTest : public QObject {
         QCOMPARE(FdzPack::maxMemoryAfterUpdate(4096, 0), 4096);       // el pack no pide nada
     }
 
+    void playerChoiceStaysBetweenPackMinimumAndPcRam()
+    {
+        QCOMPARE(FdzPack::clampMemory(8192, 6144, 16384), 8192);   // dentro del rango
+        QCOMPARE(FdzPack::clampMemory(2048, 6144, 16384), 6144);   // no baja del mínimo del pack
+        QCOMPARE(FdzPack::clampMemory(32768, 6144, 16384), 16384);  // no pasa de la RAM del PC
+        // un PC con menos RAM que el mínimo del pack: manda el mínimo del pack
+        QCOMPARE(FdzPack::clampMemory(4096, 6144, 4096), 6144);
+        // RAM del PC desconocida: sin tope
+        QCOMPARE(FdzPack::clampMemory(20000, 6144, 0), 20000);
+        // pack sin mínimo
+        QCOMPARE(FdzPack::clampMemory(1024, 0, 16384), 1024);
+    }
+
     void jvmMinimumNeverExceedsMaximum()
     {
         // PC diminuta sin mínimo del pack: la mínima baja junto con la máxima.

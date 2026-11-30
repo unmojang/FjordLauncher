@@ -29,6 +29,7 @@ class QListWidgetItem;
 class QFrame;
 class QTimer;
 class QPropertyAnimation;
+class QAction;
 class QMenu;
 class QStackedWidget;
 class QVBoxLayout;
@@ -81,6 +82,7 @@ class FdzMainWindow : public QWidget {
     void selectInstance(const QString& id);
     BaseInstance* selectedInstance() const;
     void refreshPackCard();
+    void updateInstanceMenu();
     void refreshProfile();
     void refreshPlayTime();
     void refreshServerStatus();
@@ -119,6 +121,12 @@ class FdzMainWindow : public QWidget {
     QLabel* m_statusLabel = nullptr;
 
     QListWidget* m_packList = nullptr;
+
+    // Entradas del menú del modpack que cambian si el pack es cerrado
+    QAction* m_editAction = nullptr;
+    QAction* m_memoryAction = nullptr;
+    QAction* m_exportAction = nullptr;
+    QAction* m_copyAction = nullptr;
 
     QWidget* m_scrim = nullptr;
     QFrame* m_drawer = nullptr;

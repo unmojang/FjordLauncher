@@ -43,6 +43,13 @@ int maxMemoryAfterUpdate(int currentMaxMb, int packMinMb)
     return std::max(currentMaxMb, packMinMb);
 }
 
+int clampMemory(int requestedMb, int packMinMb, int totalRamMb)
+{
+    const int low = std::max(packMinMb, 0);
+    const int high = totalRamMb > 0 ? std::max(totalRamMb, low) : std::max(requestedMb, low);
+    return std::clamp(requestedMb, low, high);
+}
+
 }  // namespace FdzPack
 
 FdzInstanceCreationTask::FdzInstanceCreationTask(const QString& packId, const QUrl& packFolder)

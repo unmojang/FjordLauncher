@@ -136,7 +136,9 @@ InstanceWindow::InstanceWindow(BaseInstance* instance, QWidget* parent) : QMainW
 
     // add ourself as the modpack page's instance window
     {
-        static_cast<ManagedPackPage*>(m_container->getPage("managed_pack"))->setInstanceWindow(this);
+        // (un modpack cerrado de FDZ no tiene esa página)
+        if (auto* page = m_container->getPage("managed_pack"))
+            static_cast<ManagedPackPage*>(page)->setInstanceWindow(this);
     }
 
     show();
