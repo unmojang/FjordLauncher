@@ -71,6 +71,10 @@ void FdzPackSyncStep::onFinished()
             break;
     }
 
+    for (const QString& error : m_task->worldErrors())
+        emit logLine(tr("No se pudo instalar un mundo del modpack: %1\nSe vuelve a intentar la próxima vez que juegues.").arg(error),
+                     MessageLevel::Warning);
+
     if (m_task->hasMeta()) {
         applyToInstance(m_task->meta());
 

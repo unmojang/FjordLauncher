@@ -28,6 +28,7 @@
 #include <functional>
 
 #include "FdzPackState.h"
+#include "FdzWorlds.h"
 #include "net/NetJob.h"
 #include "tasks/Task.h"
 
@@ -83,6 +84,11 @@ class FdzPackSyncTask : public Task {
     QString warning() const { return m_warning; }
     /** Estado de la instalación al terminar (la versión que quedó). */
     const FdzPack::InstalledState& state() const { return m_state; }
+    /**
+     * Mundos que no se pudieron instalar (con el motivo). No impiden jugar: el resto del pack ya quedó
+     * instalado y el mundo se vuelve a intentar en el próximo arranque.
+     */
+    const QStringList& worldErrors() const { return m_worldErrors; }
     /** fdz.json de la versión instalada; vacío si no se pudo leer. */
     bool hasMeta() const { return m_hasMeta; }
     const FdzPack::PackMeta& meta() const { return m_meta; }
@@ -103,6 +109,8 @@ class FdzPackSyncTask : public Task {
     void startPlan();
     void download();
     void apply();
+    void installWorlds(const QList<FdzPack::FileRecord>& installedFiles);
+    void finish(const QList<FdzPack::FileRecord>& installed);
     void giveUp(const QString& reason);  // seguir con lo instalado, o fallar si no hay nada instalado
     void cleanStaging();
 
@@ -123,6 +131,8 @@ class FdzPackSyncTask : public Task {
     bool m_hasMeta = false;
     bool m_sameVersion = false;
     FdzPack::SyncPlan m_plan;
+    FdzPack::WorldPlan m_worldPlan;
+    QStringList m_worldErrors;
 
     Outcome m_outcome = Outcome::None;
     QString m_warning;

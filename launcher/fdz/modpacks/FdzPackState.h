@@ -22,6 +22,7 @@
 #pragma once
 
 #include <QList>
+#include <QMap>
 #include <QString>
 
 #include "FdzPackFormat.h"
@@ -57,6 +58,9 @@ struct InstalledState {
     QString metaText;  // texto de fdz.json de esta versión (para jugar sin conexión)
     QList<FileRecord> files;
     QList<SkippedMeta> skipped;  // mods que no van en el cliente (solo servidor)
+    // Mundos que el pack ya dejó en saves/: nombre -> sha256 (hex) del .zip instalado. Con "primera vez" sirve para no
+    // volver a instalarlo aunque el jugador lo borre; con "reemplazar", para saber si el pack publicó una versión nueva.
+    QMap<QString, QString> worlds;
 
     /** Mínimo de RAM que fija el pack instalado (de su fdz.json guardado); 0 si no hay o no se entiende. */
     int ramMinimumMb() const;

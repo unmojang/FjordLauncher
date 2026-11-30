@@ -90,6 +90,8 @@ void FdzInstanceCreationTask::onSynced()
         emitFailed(tr("El modpack no trae sus datos (fdz.json)."));
         return;
     }
+    for (const QString& error : m_sync->worldErrors())
+        qWarning() << "No se pudo instalar un mundo del modpack:" << error;  // se reintenta en el primer arranque
     const FdzPack::PackMeta& meta = m_sync->meta();
     const QString loaderUid = FdzPack::loaderComponentUid(meta.loaderType);
     if (loaderUid.isEmpty()) {

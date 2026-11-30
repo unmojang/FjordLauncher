@@ -97,6 +97,22 @@ struct ServerInfo {
 /** true si es un "host" o "host:puerto" razonable (sin espacios ni caracteres raros). */
 bool isValidServerAddress(const QString& address);
 
+/** Qué pasa con el mundo del pack en el PC del jugador (ver FdzWorlds.h). */
+enum class WorldPolicy {
+    FirstTime,  // "primera-vez": se instala una vez; después el mundo es del jugador
+    Replace     // "reemplazar": cada vez que el pack publique una versión nueva del mundo, se reemplaza (con respaldo)
+};
+
+/** Un mundo del pack: un .zip dentro de la carpeta del pack, con la carpeta del mundo en la raíz (level.dat al lado). */
+struct WorldFile {
+    QString name;  // nombre de la carpeta en saves/
+    QString file;  // ruta del .zip relativa a la carpeta del pack
+    Hash sha256;
+};
+
+/** Nombre de carpeta de mundo aceptable: letras, números, espacio, punto, guion y guion bajo. */
+bool isValidWorldName(const QString& name);
+
 /** fdz.json: datos propios de FDZ de un pack. */
 struct PackMeta {
     static constexpr int kFormat = 1;
@@ -111,6 +127,8 @@ struct PackMeta {
     QString loaderVersion;
     int ramMinMb = 0;  // mínimo de RAM para este pack (0 = sin mínimo)
     ServerInfo server;  // vacío si el pack no tiene servidor
+    WorldPolicy worldPolicy = WorldPolicy::FirstTime;
+    QList<WorldFile> worlds;  // vacío si el pack no trae mundo
     QString notes;     // notas de la última actualización
     QString updated;
 };

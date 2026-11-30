@@ -84,3 +84,6 @@ ecm_add_test(FdzInstanceCreation_test.cpp LINK_LIBRARIES Launcher_logic Qt${QT_V
 
 ecm_add_test(FdzServersDat_test.cpp LINK_LIBRARIES Launcher_logic Qt${QT_VERSION_MAJOR}::Test
     TEST_NAME FdzServersDat)
+
+ecm_add_test(FdzWorlds_test.cpp LINK_LIBRARIES Launcher_logic Qt${QT_VERSION_MAJOR}::Test
+    TEST_NAME FdzWorlds)

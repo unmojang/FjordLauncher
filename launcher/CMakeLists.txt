@@ -575,6 +575,8 @@ set(FDZ_MODPACK_SOURCES
     fdz/modpacks/FdzPackSyncStep.cpp
     fdz/modpacks/FdzServersDat.h
     fdz/modpacks/FdzServersDat.cpp
+    fdz/modpacks/FdzWorlds.h
+    fdz/modpacks/FdzWorlds.cpp
 )
 
 set(TECHNIC_SOURCES

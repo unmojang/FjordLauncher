@@ -119,6 +119,13 @@ bool isValidServerAddress(const QString& address)
     return port >= 1 && port <= 65535;
 }
 
+bool isValidWorldName(const QString& name)
+{
+    static const QRegularExpression re("^[A-Za-z0-9][A-Za-z0-9 _.-]{0,63}$");
+    // Windows recorta los puntos y espacios del final, y reserva ciertos nombres.
+    return re.match(name).hasMatch() && !name.endsWith('.') && !name.endsWith(' ') && !isWindowsReservedName(name);
+}
+
 QString ModMeta::installPath(const QString& metafilePath, const QString& filename)
 {
     const int slash = metafilePath.lastIndexOf('/');
@@ -249,6 +256,39 @@ bool parsePackMeta(const QByteArray& data, PackMeta& out, QString& error)
     out.notes = root.value("notas").toString();
     out.updated = root.value("actualizado").toString();
     out.ramMinMb = root.value("ram-minima-mb").toInt(0);
+
+    // "mundos" es opcional; si está, la política es obligatoria y cada mundo tiene que estar completo.
+    if (root.contains("mundos")) {
+        const QJsonObject worlds = root.value("mundos").toObject();
+        const QString policy = worlds.value("politica").toString();
+        if (policy == "primera-vez") {
+            out.worldPolicy = WorldPolicy::FirstTime;
+        } else if (policy == "reemplazar") {
+            out.worldPolicy = WorldPolicy::Replace;
+        } else {
+            error = QObject::tr("fdz.json tiene una política de mundos desconocida: %1").arg(policy);
+            return false;
+        }
+        QSet<QString> seen;
+        for (const auto& value : worlds.value("archivos").toArray()) {
+            const QJsonObject item = value.toObject();
+            WorldFile world;
+            world.name = item.value("nombre").toString();
+            world.file = item.value("archivo").toString();
+            if (!isValidWorldName(world.name) || seen.contains(world.name.toLower())) {
+                error = QObject::tr("fdz.json tiene un nombre de mundo no válido o repetido: %1").arg(world.name);
+                return false;
+            }
+            seen.insert(world.name.toLower());
+            if (!isSafeRelativePath(world.file) || !world.file.endsWith(".zip", Qt::CaseInsensitive)) {
+                error = QObject::tr("El mundo %1 apunta a un archivo no válido.").arg(world.name);
+                return false;
+            }
+            if (!parseHash("sha256", item.value("sha256").toString(), world.sha256, error))
+                return false;
+            out.worlds.append(world);
+        }
+    }
 
     // "servidor" es opcional; si está, tiene que estar bien (una dirección rota no debe terminar en servers.dat).
     if (root.contains("servidor")) {

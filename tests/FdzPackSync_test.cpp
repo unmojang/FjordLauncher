@@ -96,6 +96,7 @@ class FdzPackSyncTest : public QObject {
         state.files.append(mod);
         state.files.append(want("options.txt", "opciones", true));
         state.skipped.append(SkippedMeta{ "mods/server.pw.toml", "ef01" });
+        state.worlds.insert("KEO", QString(64, 'd'));
 
         const QByteArray json = state.toJson();
         InstalledState back;
@@ -112,6 +113,7 @@ class FdzPackSyncTest : public QObject {
         QCOMPARE(back.files[0].modified, qint64(1700000000000));
         QVERIFY(back.files[1].preserve);
         QVERIFY(back.findSkipped("mods/server.pw.toml"));
+        QCOMPARE(back.worlds.value("KEO"), QString(64, 'd'));
         QVERIFY(back.find("MODS/X.JAR"));  // sin distinguir mayúsculas
     }
 

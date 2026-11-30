@@ -95,6 +95,15 @@ QByteArray InstalledState::toJson() const
     }
     root["omitidos"] = skippedOut;
 
+    QJsonArray worldsOut;
+    for (auto it = worlds.constBegin(); it != worlds.constEnd(); ++it) {
+        QJsonObject entry;
+        entry["nombre"] = it.key();
+        entry["hash"] = it.value();
+        worldsOut.append(entry);
+    }
+    root["mundos"] = worldsOut;
+
     return QJsonDocument(root).toJson(QJsonDocument::Compact);
 }
 
@@ -135,6 +144,11 @@ bool InstalledState::fromJson(const QByteArray& data, InstalledState& out)
     for (const auto& value : root.value("omitidos").toArray()) {
         const QJsonObject item = value.toObject();
         state.skipped.append({ item.value("fuente").toString(), item.value("hash").toString() });
+    }
+    for (const auto& value : root.value("mundos").toArray()) {
+        const QJsonObject item = value.toObject();
+        if (isValidWorldName(item.value("nombre").toString()))
+            state.worlds.insert(item.value("nombre").toString(), item.value("hash").toString());
     }
 
     out = state;

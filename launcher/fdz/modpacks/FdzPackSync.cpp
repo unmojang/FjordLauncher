@@ -9,9 +9,11 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QFutureWatcher>
 #include <QPointer>
 #include <QSet>
 #include <QTimer>
+#include <QtConcurrent>
 
 #include "Application.h"
 #include "FileSystem.h"
@@ -369,8 +371,9 @@ void FdzPackSyncTask::startPlan()
 {
     setStatus(tr("Comprobando los archivos del modpack..."));
     m_plan = planSync(m_desired, m_hasPrevious ? m_previous : InstalledState(), m_gameRoot);
+    m_worldPlan = m_hasMeta ? planWorlds(m_meta, m_hasPrevious ? m_previous.worlds : QMap<QString, QString>(), m_gameRoot) : WorldPlan();
 
-    if (m_plan.download.isEmpty()) {
+    if (m_plan.download.isEmpty() && m_worldPlan.actions.isEmpty()) {
         apply();
         return;
     }
@@ -393,8 +396,21 @@ void FdzPackSyncTask::download()
         download->addValidator(new Net::ChecksumValidator(record.hash.algorithm, record.hash.bytes));
         m_job->addNetAction(download);
     }
+    // Los mundos van en el mismo trabajo: el .zip de cada uno, verificado con su sha256.
+    for (int i = 0; i < m_worldPlan.actions.size(); ++i) {
+        const WorldFile& world = m_worldPlan.actions[i].world;
+        QUrl url = fileUrl(m_folder, world.file);
+        url.setQuery("v=" + world.sha256.hex().left(16));
+        auto download = Net::Download::makeFile(url, QDir(staging).absoluteFilePath("mundo-" + QString::number(i) + ".zip"),
+                                                Net::Download::Option::AutoRetry);
+        download->addValidator(new Net::ChecksumValidator(world.sha256.algorithm, world.sha256.bytes));
+        m_job->addNetAction(download);
+    }
 
-    setStatus(tr("Descargando %1 archivos del modpack...").arg(m_plan.download.size()));
+    setStatus(m_worldPlan.actions.isEmpty() ? tr("Descargando %1 archivos del modpack...").arg(m_plan.download.size())
+                                            : tr("Descargando %1 archivos y %2 mundos del modpack...")
+                                                  .arg(m_plan.download.size())
+                                                  .arg(m_worldPlan.actions.size()));
     connect(m_job.get(), &NetJob::progress, this, &FdzPackSyncTask::setProgress);
     connect(m_job.get(), &NetJob::stepProgress, this, &FdzPackSyncTask::propagateStepProgress);
     connect(m_job.get(), &NetJob::succeeded, this, [this] { apply(); });
@@ -412,7 +428,8 @@ void FdzPackSyncTask::apply()
     const QDir root(m_gameRoot);
     const QString staging = QFileInfo(m_stateFile).dir().absoluteFilePath(".fdz-staging");
 
-    if (m_sameVersion && m_plan.download.isEmpty() && m_plan.remove.isEmpty()) {
+    if (m_sameVersion && m_plan.download.isEmpty() && m_plan.remove.isEmpty() && m_worldPlan.actions.isEmpty() &&
+        !m_worldPlan.installedChanged) {
         m_state = m_previous;
         m_outcome = Outcome::UpToDate;
         emitSucceeded();
@@ -448,6 +465,54 @@ void FdzPackSyncTask::apply()
         if (QFile::exists(file) && !QFile::remove(file))
             qWarning() << "No se pudo borrar un archivo que el modpack ya no tiene:" << file;
     }
+    installWorlds(installed);
+}
+
+void FdzPackSyncTask::installWorlds(const QList<FileRecord>& installedFiles)
+{
+    if (m_worldPlan.actions.isEmpty()) {
+        finish(installedFiles);
+        return;
+    }
+
+    // Extraer un mundo puede tardar varios segundos: se hace en otro hilo para que la ventana no se congele.
+    setStatus(tr("Instalando los mundos del modpack..."));
+    struct Result {
+        QStringList done;
+        QStringList errors;
+    };
+    const QList<WorldAction> actions = m_worldPlan.actions;
+    const QString staging = QFileInfo(m_stateFile).dir().absoluteFilePath(".fdz-staging");
+    const QString gameRoot = m_gameRoot;
+
+    auto* watcher = new QFutureWatcher<Result>(this);
+    connect(watcher, &QFutureWatcher<Result>::finished, this, [this, watcher, installedFiles] {
+        const Result result = watcher->result();
+        watcher->deleteLater();
+        for (const QString& name : result.done) {
+            for (const WorldAction& action : std::as_const(m_worldPlan.actions)) {
+                if (action.world.name == name)
+                    m_worldPlan.installed.insert(name, action.world.sha256.hex());
+            }
+        }
+        m_worldErrors = result.errors;
+        finish(installedFiles);
+    });
+    watcher->setFuture(QtConcurrent::run([actions, staging, gameRoot]() {
+        Result result;
+        for (int i = 0; i < actions.size(); ++i) {
+            QString error;
+            if (installWorld(actions[i], QDir(staging).absoluteFilePath("mundo-" + QString::number(i) + ".zip"), gameRoot, error))
+                result.done.append(actions[i].world.name);
+            else
+                result.errors.append(error);
+        }
+        return result;
+    }));
+}
+
+void FdzPackSyncTask::finish(const QList<FileRecord>& installed)
+{
     cleanStaging();
 
     m_state = InstalledState();
@@ -458,6 +523,7 @@ void FdzPackSyncTask::apply()
     m_state.metaText = m_metaText;
     m_state.files = installed;
     m_state.skipped = m_skipped;
+    m_state.worlds = m_worldPlan.installed;
     if (!m_state.save(m_stateFile))
         qWarning() << "No se pudo guardar el estado del modpack en" << m_stateFile;
 

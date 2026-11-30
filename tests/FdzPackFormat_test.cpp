@@ -278,6 +278,50 @@ version = "5Tdb8ziQ"
                                         meta, error));
     }
 
+    void parsesWorldsOfThePack()
+    {
+        auto make = [](const QString& worlds) {
+            return QString("{ \"formato\": 1, \"id\": \"keo\", \"nombre\": \"K\", \"version\": \"1\", \"minecraft\": \"1.21.1\", "
+                           "\"loader\": { \"tipo\": \"fabric\", \"version\": \"0.16\" }%1 }")
+                .arg(worlds)
+                .toUtf8();
+        };
+        const QString hash(64, 'c');
+        FdzPack::PackMeta meta;
+        QString error;
+
+        QVERIFY(FdzPack::parsePackMeta(make(""), meta, error));  // sin mundos es válido
+        QVERIFY(meta.worlds.isEmpty());
+
+        QVERIFY2(FdzPack::parsePackMeta(make(", \"mundos\": { \"politica\": \"reemplazar\", \"archivos\": [ { \"nombre\": \"KEO\", "
+                                             "\"archivo\": \"mundos/KEO.zip\", \"sha256\": \"" +
+                                             hash + "\" } ] }"),
+                                        meta, error),
+                 qPrintable(error));
+        QCOMPARE(int(meta.worldPolicy), int(FdzPack::WorldPolicy::Replace));
+        QCOMPARE(meta.worlds.size(), 1);
+        QCOMPARE(meta.worlds[0].name, QString("KEO"));
+        QCOMPARE(meta.worlds[0].file, QString("mundos/KEO.zip"));
+        QCOMPARE(meta.worlds[0].sha256.hex(), hash);
+
+        QVERIFY(FdzPack::parsePackMeta(make(", \"mundos\": { \"politica\": \"primera-vez\", \"archivos\": [] }"), meta, error));
+        QCOMPARE(int(meta.worldPolicy), int(FdzPack::WorldPolicy::FirstTime));
+
+        const QString entry = "{ \"nombre\": \"KEO\", \"archivo\": \"mundos/KEO.zip\", \"sha256\": \"" + hash + "\" }";
+        // política desconocida o ausente
+        QVERIFY(!FdzPack::parsePackMeta(make(", \"mundos\": { \"politica\": \"siempre\", \"archivos\": [ " + entry + " ] }"), meta, error));
+        QVERIFY(!FdzPack::parsePackMeta(make(", \"mundos\": { \"archivos\": [ " + entry + " ] }"), meta, error));
+        // nombre peligroso, archivo fuera de la carpeta o que no es .zip, hash roto, nombre repetido
+        auto with = [&](const QString& item) {
+            return make(", \"mundos\": { \"politica\": \"primera-vez\", \"archivos\": [ " + item + " ] }");
+        };
+        QVERIFY(!FdzPack::parsePackMeta(with("{ \"nombre\": \"../x\", \"archivo\": \"mundos/x.zip\", \"sha256\": \"" + hash + "\" }"), meta, error));
+        QVERIFY(!FdzPack::parsePackMeta(with("{ \"nombre\": \"KEO\", \"archivo\": \"../KEO.zip\", \"sha256\": \"" + hash + "\" }"), meta, error));
+        QVERIFY(!FdzPack::parsePackMeta(with("{ \"nombre\": \"KEO\", \"archivo\": \"mundos/KEO.rar\", \"sha256\": \"" + hash + "\" }"), meta, error));
+        QVERIFY(!FdzPack::parsePackMeta(with("{ \"nombre\": \"KEO\", \"archivo\": \"mundos/KEO.zip\", \"sha256\": \"123\" }"), meta, error));
+        QVERIFY(!FdzPack::parsePackMeta(with(entry + ", " + entry.toLower()), meta, error));
+    }
+
     void serverAddressValidation()
     {
         QVERIFY(FdzPack::isValidServerAddress("play.fdz.example"));
