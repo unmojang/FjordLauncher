@@ -36,6 +36,9 @@ struct Memory {
  */
 Memory memoryForPack(int packMinMb, int defaultMaxMb);
 
+/** RAM máxima tras actualizar el pack: la que tenga el jugador, salvo que el pack ahora pida más. Nunca baja. */
+int maxMemoryAfterUpdate(int currentMaxMb, int packMinMb);
+
 }  // namespace FdzPack
 
 class FdzInstanceCreationTask : public InstanceTask {

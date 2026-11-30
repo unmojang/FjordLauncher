@@ -47,6 +47,7 @@
 #include "MMCTime.h"
 #include "java/JavaVersion.h"
 
+#include "fdz/modpacks/FdzPackSyncStep.h"
 #include "launch/LaunchTask.h"
 #include "launch/TaskStepWrapper.h"
 #include "launch/steps/CheckJava.h"
@@ -1215,6 +1216,12 @@ LaunchTask* MinecraftInstance::createLaunchTask(AuthSessionPtr session, Minecraf
     // create the .minecraft folder and server-resource-packs (workaround for Minecraft bug MCL-3732)
     {
         process->appendStep(makeShared<CreateGameFolders>(pptr));
+    }
+
+    // FDZ Launcher: un modpack de FDZ se sincroniza con el repo (instala, repara y actualiza) antes de preparar
+    // el juego. Con "Jugar sin conexión" se salta, porque ahí no hay red a la que consultar.
+    if (isManagedPack() && getManagedPackType() == "fdz" && session->launchMode != LaunchMode::Offline) {
+        process->appendStep(makeShared<FdzPackSyncStep>(pptr));
     }
 
     if (!targetToJoin && settings()->get("JoinServerOnLaunch").toBool()) {

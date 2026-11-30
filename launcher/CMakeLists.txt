@@ -571,6 +571,8 @@ set(FDZ_MODPACK_SOURCES
     fdz/modpacks/FdzPackSync.cpp
     fdz/modpacks/FdzInstanceCreationTask.h
     fdz/modpacks/FdzInstanceCreationTask.cpp
+    fdz/modpacks/FdzPackSyncStep.h
+    fdz/modpacks/FdzPackSyncStep.cpp
 )
 
 set(TECHNIC_SOURCES

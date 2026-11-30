@@ -33,6 +33,13 @@ class FdzInstanceCreationTest : public QObject {
         QCOMPARE(FdzPack::memoryForPack(4096, 4096).maxMb, 4096);
     }
 
+    void updateOnlyRaisesMemory()
+    {
+        QCOMPARE(FdzPack::maxMemoryAfterUpdate(4096, 6144), 6144);    // el pack subió su mínimo
+        QCOMPARE(FdzPack::maxMemoryAfterUpdate(12288, 6144), 12288);  // el jugador eligió más: se respeta
+        QCOMPARE(FdzPack::maxMemoryAfterUpdate(4096, 0), 4096);       // el pack no pide nada
+    }
+
     void jvmMinimumNeverExceedsMaximum()
     {
         // PC diminuta sin mínimo del pack: la mínima baja junto con la máxima.

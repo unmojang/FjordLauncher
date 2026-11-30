@@ -38,6 +38,11 @@ Memory memoryForPack(int packMinMb, int defaultMaxMb)
     return memory;
 }
 
+int maxMemoryAfterUpdate(int currentMaxMb, int packMinMb)
+{
+    return std::max(currentMaxMb, packMinMb);
+}
+
 }  // namespace FdzPack
 
 FdzInstanceCreationTask::FdzInstanceCreationTask(const QString& packId, const QUrl& packFolder)
