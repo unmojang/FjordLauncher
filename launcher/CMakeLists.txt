@@ -565,6 +565,10 @@ set(FDZ_MODPACK_SOURCES
     fdz/modpacks/FdzPackIndex.cpp
     fdz/modpacks/FdzPackFormat.h
     fdz/modpacks/FdzPackFormat.cpp
+    fdz/modpacks/FdzPackState.h
+    fdz/modpacks/FdzPackState.cpp
+    fdz/modpacks/FdzPackSync.h
+    fdz/modpacks/FdzPackSync.cpp
 )
 
 set(TECHNIC_SOURCES
