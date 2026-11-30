@@ -78,3 +78,6 @@ ecm_add_test(FdzPackFormat_test.cpp LINK_LIBRARIES Launcher_logic Qt${QT_VERSION
 
 ecm_add_test(FdzPackSync_test.cpp LINK_LIBRARIES Launcher_logic Qt${QT_VERSION_MAJOR}::Test
     TEST_NAME FdzPackSync)
+
+ecm_add_test(FdzInstanceCreation_test.cpp LINK_LIBRARIES Launcher_logic Qt${QT_VERSION_MAJOR}::Test
+    TEST_NAME FdzInstanceCreation)

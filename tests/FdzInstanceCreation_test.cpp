@@ -1,0 +1,47 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// FDZ Launcher: datos con los que se crea la instancia de un modpack (fdz/modpacks/FdzInstanceCreationTask.h)
+
+#include <QTest>
+
+#include "fdz/modpacks/FdzInstanceCreationTask.h"
+
+class FdzInstanceCreationTest : public QObject {
+    Q_OBJECT
+   private slots:
+    void loaderComponents()
+    {
+        QCOMPARE(FdzPack::loaderComponentUid("neoforge"), QString("net.neoforged"));
+        QCOMPARE(FdzPack::loaderComponentUid("forge"), QString("net.minecraftforge"));
+        QCOMPARE(FdzPack::loaderComponentUid("fabric"), QString("net.fabricmc.fabric-loader"));
+        QCOMPARE(FdzPack::loaderComponentUid("quilt"), QString("org.quiltmc.quilt-loader"));
+        QVERIFY(FdzPack::loaderComponentUid("liteloader").isEmpty());
+        QVERIFY(FdzPack::loaderComponentUid("").isEmpty());
+    }
+
+    void packMinimumWinsOverSmallDefault()
+    {
+        // PC con poca RAM: el launcher usaría 2730 MB, pero el pack necesita 6144.
+        const FdzPack::Memory memory = FdzPack::memoryForPack(6144, 2730);
+        QCOMPARE(memory.maxMb, 6144);
+        QCOMPARE(memory.minMb, 512);
+    }
+
+    void defaultWinsWhenPackHasNoMinimumOrLowerOne()
+    {
+        QCOMPARE(FdzPack::memoryForPack(0, 4096).maxMb, 4096);
+        QCOMPARE(FdzPack::memoryForPack(3000, 4096).maxMb, 4096);
+        QCOMPARE(FdzPack::memoryForPack(4096, 4096).maxMb, 4096);
+    }
+
+    void jvmMinimumNeverExceedsMaximum()
+    {
+        // PC diminuta sin mínimo del pack: la mínima baja junto con la máxima.
+        const FdzPack::Memory memory = FdzPack::memoryForPack(0, 256);
+        QCOMPARE(memory.maxMb, 256);
+        QCOMPARE(memory.minMb, 256);
+    }
+};
+
+QTEST_GUILESS_MAIN(FdzInstanceCreationTest)
+
+#include "FdzInstanceCreation_test.moc"
