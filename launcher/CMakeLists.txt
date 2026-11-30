@@ -563,6 +563,8 @@ set(PACKWIZ_SOURCES
 set(FDZ_MODPACK_SOURCES
     fdz/modpacks/FdzPackIndex.h
     fdz/modpacks/FdzPackIndex.cpp
+    fdz/modpacks/FdzPackFormat.h
+    fdz/modpacks/FdzPackFormat.cpp
 )
 
 set(TECHNIC_SOURCES
