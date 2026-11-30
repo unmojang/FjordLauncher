@@ -6,6 +6,7 @@
 #include "FdzPackIndex.h"
 
 #include <QDebug>
+#include <QCryptographicHash>
 #include <QDir>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -101,6 +102,42 @@ QUrl FdzPackIndex::packUrl(const QUrl& site, const QString& id)
         path += '/';
     url.setPath(path + "packs/" + id + "/");
     return url;
+}
+
+QString FdzPackIndex::codeHash(const QString& code)
+{
+    const QString normalized = code.trimmed().toLower();
+    if (normalized.isEmpty())
+        return QString();
+    return QString::fromLatin1(QCryptographicHash::hash(normalized.toUtf8(), QCryptographicHash::Sha256).toHex());
+}
+
+const FdzPackEntry* FdzPackIndex::findHiddenByCode(const QString& code) const
+{
+    const QString hash = codeHash(code);
+    if (hash.isEmpty())
+        return nullptr;
+    for (const auto& pack : packs) {
+        if (pack.hidden && pack.codeHash == hash)
+            return &pack;
+    }
+    return nullptr;
+}
+
+FdzPackEntry FdzPackIndex::hiddenEntryFromMeta(const FdzPackEntry& stub, const FdzPack::PackMeta& meta)
+{
+    FdzPackEntry entry = stub;  // conserva el id y el hash del código
+    entry.name = meta.name;
+    entry.description = meta.description;
+    entry.icon = meta.icon;
+    entry.version = meta.version;
+    entry.minecraft = meta.minecraft;
+    entry.loaderType = meta.loaderType;
+    entry.loaderVersion = meta.loaderVersion;
+    entry.updated = meta.updated;
+    entry.notes = meta.notes;
+    entry.hidden = true;
+    return entry;
 }
 
 const FdzPackEntry* FdzPackIndex::find(const QString& id) const

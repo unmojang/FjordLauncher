@@ -3,6 +3,9 @@
 
 #include <QTest>
 
+#include <QCryptographicHash>
+
+#include "fdz/modpacks/FdzPackFormat.h"
 #include "fdz/modpacks/FdzPackIndex.h"
 
 namespace {
@@ -89,6 +92,69 @@ class FdzPackIndexTest : public QObject {
         QCOMPARE(index.packs.size(), 1);
         QCOMPARE(index.packs.first().id, QString("bueno"));
         QCOMPARE(index.packs.first().name, QString("Bueno"));  // se queda la primera, no la repetida
+    }
+
+    void codeHashIgnoresCaseAndSpaces()
+    {
+        // sha256("hola-mundo-123")
+        const QString expected = QString::fromLatin1(QCryptographicHash::hash("hola-mundo-123", QCryptographicHash::Sha256).toHex());
+        QCOMPARE(FdzPackIndex::codeHash("hola-mundo-123"), expected);
+        QCOMPARE(FdzPackIndex::codeHash("  HOLA-Mundo-123 \n"), expected);
+        QVERIFY(FdzPackIndex::codeHash("otro-codigo") != expected);
+        QVERIFY(FdzPackIndex::codeHash("").isEmpty());
+        QVERIFY(FdzPackIndex::codeHash("   ").isEmpty());
+    }
+
+    void findsHiddenPacksByCodeOnly()
+    {
+        const QString hash = FdzPackIndex::codeHash("secreto-de-prueba");
+        QByteArray json = R"({
+            "formato": 1,
+            "packs": [
+              { "id": "visible", "nombre": "V", "version": "1", "minecraft": "1.21.1", "loader": { "tipo": "fabric", "version": "0.16" } },
+              { "id": "h-aaaaaa", "oculto": true, "codigo-hash": "@HASH@" }
+            ]
+        })";
+        json.replace("@HASH@", hash.toLatin1());
+        FdzPackIndex index;
+        QString error;
+        QVERIFY(FdzPackIndex::parse(json, index, error));
+
+        const FdzPackEntry* found = index.findHiddenByCode(" Secreto-De-Prueba ");
+        QVERIFY(found);
+        QCOMPARE(found->id, QString("h-aaaaaa"));
+        QVERIFY(index.findHiddenByCode("codigo-equivocado") == nullptr);
+        QVERIFY(index.findHiddenByCode("") == nullptr);
+        // el hash de un pack visible no abre nada (los visibles no tienen código)
+        QVERIFY(index.findHiddenByCode("visible") == nullptr);
+    }
+
+    void hiddenEntryTakesItsDataFromMeta()
+    {
+        FdzPackEntry stub;
+        stub.id = "h-aaaaaa";
+        stub.hidden = true;
+        stub.codeHash = QString(64, 'a');
+
+        FdzPack::PackMeta meta;
+        meta.id = "h-aaaaaa";
+        meta.name = "Pack secreto";
+        meta.description = "Solo para amigos";
+        meta.icon = "icon.png";
+        meta.version = "2.1.0";
+        meta.minecraft = "1.21.1";
+        meta.loaderType = "neoforge";
+        meta.loaderVersion = "21.1.266";
+        meta.notes = "Novedades";
+
+        const FdzPackEntry entry = FdzPackIndex::hiddenEntryFromMeta(stub, meta);
+        QCOMPARE(entry.id, QString("h-aaaaaa"));
+        QCOMPARE(entry.name, QString("Pack secreto"));
+        QCOMPARE(entry.version, QString("2.1.0"));
+        QCOMPARE(entry.loaderType, QString("neoforge"));
+        QCOMPARE(entry.notes, QString("Novedades"));
+        QVERIFY(entry.hidden);
+        QCOMPARE(entry.codeHash, QString(64, 'a'));  // se conserva
     }
 
     void rejectsBadDocuments()

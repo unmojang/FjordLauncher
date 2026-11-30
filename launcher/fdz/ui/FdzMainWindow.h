@@ -16,6 +16,7 @@
 #include <QPixmap>
 #include <QPointer>
 #include <QRect>
+#include <QSet>
 #include <QWidget>
 #include <memory>
 
@@ -93,6 +94,15 @@ class FdzMainWindow : public QWidget {
     void applyPackIcons();
     const FdzPackEntry* selectedRemote() const;
     const FdzPackEntry* remoteEntryFor(BaseInstance* instance) const;
+    const FdzPackEntry* entryById(const QString& id) const;
+    QList<const FdzPackEntry*> visibleRemoteEntries() const;
+
+    // Packs ocultos: se muestran con un código de acceso o en modo administrador (Ctrl+Shift+A). Como el repo es
+    // público, esto solo los esconde de la lista; no protege sus archivos.
+    void loadHiddenEntries();
+    void fetchHiddenMeta(const FdzPackEntry& stub);
+    bool isInstalled(const QString& packId) const;
+    void unlockWithCode();
     QPixmap packPixmap(const FdzPackEntry* remote, BaseInstance* instance) const;
     void installAndPlay(const FdzPackEntry& entry);
 
@@ -149,7 +159,11 @@ class FdzMainWindow : public QWidget {
     QList<NetJob::Ptr> m_iconJobs;  // descargas de íconos en curso
     QPointer<FdzPackIndexTask> m_indexTask;
     QTimer* m_indexTimer = nullptr;
-    QHash<QString, QPixmap> m_packIcons;  // íconos de los packs del repo, por id
+    QHash<QString, FdzPackEntry> m_hiddenEntries;  // datos de los packs ocultos que se pueden mostrar, por id
+    QSet<QString> m_unlocked;                      // ids de los packs ocultos que el jugador desbloqueó con un código
+    QString m_pendingUnlock;                       // pack recién desbloqueado, a la espera de sus datos
+    bool m_admin = false;                          // modo administrador de esta sesión (Ctrl+Shift+A)
+    QHash<QString, QPixmap> m_packIcons;           // íconos de los packs del repo, por id
     QHash<QString, QList<FdzPack::NewsItem>> m_news;  // noticias ya consultadas, por id de pack
     QHash<QString, qint64> m_newsFetchedAt;           // cuándo se consultaron (ms desde 1970), para no repetir seguido
     QPointer<FdzNewsTask> m_newsTask;

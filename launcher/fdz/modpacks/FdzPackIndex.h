@@ -31,6 +31,10 @@
 #include "net/NetJob.h"
 #include "tasks/Task.h"
 
+namespace FdzPack {
+struct PackMeta;
+}
+
 struct FdzPackEntry {
     QString id;
     QString name;
@@ -64,6 +68,21 @@ class FdzPackIndex {
     static QUrl packUrl(const QUrl& site, const QString& id);
 
     const FdzPackEntry* find(const QString& id) const;
+
+    /**
+     * Hash (sha256 en hexadecimal) con el que se compara un código de acceso: el del código sin espacios a los
+     * lados y en minúsculas, así da igual cómo lo escriba el jugador. Un código vacío no tiene hash.
+     */
+    static QString codeHash(const QString& code);
+
+    /** El pack oculto que se abre con este código, o nullptr. Como el repo es público, esto solo esconde, no protege. */
+    const FdzPackEntry* findHiddenByCode(const QString& code) const;
+
+    /**
+     * Completa un pack oculto con los datos de su fdz.json (la entrada del índice solo trae el id y el hash del
+     * código), para mostrarlo como cualquier otro pack una vez desbloqueado.
+     */
+    static FdzPackEntry hiddenEntryFromMeta(const FdzPackEntry& stub, const FdzPack::PackMeta& meta);
 
     QList<FdzPackEntry> packs;
 };

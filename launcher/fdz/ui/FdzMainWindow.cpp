@@ -9,10 +9,13 @@
 #include <QApplication>
 #include <QCloseEvent>
 #include <QDateTime>
+#include <QDir>
+#include <QSet>
 #include <QFrame>
 #include <QGraphicsDropShadowEffect>
 #include <QGuiApplication>
 #include <QHBoxLayout>
+#include <QInputDialog>
 #include <QLabel>
 #include <QListWidget>
 #include <QMenu>
@@ -408,6 +411,13 @@ FdzMainWindow::FdzMainWindow(MainWindow* classic) : QWidget(nullptr, Qt::Window 
     connect(m_pingTimer, &QTimer::timeout, this, &FdzMainWindow::refreshServerStatus);
     m_pingTimer->start();
 
+    // Packs ocultos que el jugador ya desbloqueó con un código (se guardan para no pedirlo otra vez)
+    APPLICATION->settings()->getOrRegisterSetting("FdzUnlockedPacks", QString());
+    for (const QString& id : APPLICATION->settings()->get("FdzUnlockedPacks").toString().split(',', Qt::SkipEmptyParts)) {
+        if (FdzPackIndex::isValidId(id))
+            m_unlocked.insert(id);
+    }
+
     m_selectedId = APPLICATION->settings()->get("SelectedInstance").toString();
     reloadInstances();
     refreshProfile();
@@ -665,6 +675,13 @@ void FdzMainWindow::buildDrawer()
     instanceButton->setMenu(instanceMenu);
     layout->addWidget(instanceButton);
 
+    auto codeButton = makeDrawerButton(menu, tr("Código de acceso…"));
+    connect(codeButton, &QPushButton::clicked, this, [this] {
+        closeDrawer();
+        unlockWithCode();
+    });
+    layout->addWidget(codeButton);
+
     layout->addWidget(makeLabel(menu, "FdzSection", tr("LAUNCHER")));
     auto settingsButton = makeDrawerButton(menu, tr("Ajustes"));
     connect(settingsButton, &QToolButton::clicked, this, [this] { showSettings("launcher-settings"); });
@@ -889,13 +906,13 @@ void FdzMainWindow::reloadInstances()
     }
     // Modpacks del repo que todavía no están instalados: se instalan al pulsar Jugar.
     if (m_indexLoaded) {
-        for (const FdzPackEntry& entry : m_index.packs) {
-            if (entry.hidden || installedPacks.contains(entry.id))
+        for (const FdzPackEntry* entry : visibleRemoteEntries()) {
+            if (installedPacks.contains(entry->id))
                 continue;
-            const QString key = kRemotePrefix + entry.id;
-            auto item = new QListWidgetItem(QIcon(packPixmap(&entry, nullptr)), entry.name, m_packList);
+            const QString key = kRemotePrefix + entry->id;
+            auto item = new QListWidgetItem(QIcon(packPixmap(entry, nullptr)), entry->name, m_packList);
             item->setData(Qt::UserRole, key);
-            item->setToolTip(tr("%1 (se instala al jugar)").arg(entry.name));
+            item->setToolTip(tr("%1 (se instala al jugar)").arg(entry->name));
             item->setTextAlignment(Qt::AlignHCenter | Qt::AlignTop);
             if (key == m_selectedId)
                 toSelect = item;
@@ -1158,10 +1175,9 @@ void FdzMainWindow::refreshIndex()
         m_indexLoaded = true;
         m_indexFromCache = task->fromCache();
         m_indexFailed = false;
-        for (const FdzPackEntry& entry : m_index.packs) {
-            if (!entry.hidden)
-                loadPackIcon(entry);
-        }
+        loadHiddenEntries();
+        for (const FdzPackEntry* entry : visibleRemoteEntries())
+            loadPackIcon(*entry);
         reloadInstances();
     });
     connect(task, &Task::failed, this, [this] {
@@ -1299,14 +1315,147 @@ const FdzPackEntry* FdzMainWindow::selectedRemote() const
 {
     if (!m_selectedId.startsWith(kRemotePrefix))
         return nullptr;
-    return m_index.find(m_selectedId.mid(kRemotePrefix.size()));
+    return entryById(m_selectedId.mid(kRemotePrefix.size()));
 }
 
 const FdzPackEntry* FdzMainWindow::remoteEntryFor(BaseInstance* instance) const
 {
     if (!instance || !instance->isFdzPack())
         return nullptr;
-    return m_index.find(instance->getManagedPackID());
+    return entryById(instance->getManagedPackID());
+}
+
+const FdzPackEntry* FdzMainWindow::entryById(const QString& id) const
+{
+    // Un pack oculto solo tiene datos (nombre, versiones...) si se desbloqueó o ya está instalado.
+    if (auto it = m_hiddenEntries.constFind(id); it != m_hiddenEntries.constEnd())
+        return &it.value();
+    const FdzPackEntry* entry = m_index.find(id);
+    return entry && !entry->hidden ? entry : nullptr;
+}
+
+QList<const FdzPackEntry*> FdzMainWindow::visibleRemoteEntries() const
+{
+    QList<const FdzPackEntry*> visible;
+    for (const FdzPackEntry& entry : m_index.packs) {
+        if (!entry.hidden) {
+            visible.append(&entry);
+        } else if (m_admin || m_unlocked.contains(entry.id)) {
+            // los ocultos solo en modo administrador o con su código, y cuando ya se conocen sus datos
+            if (auto it = m_hiddenEntries.constFind(entry.id); it != m_hiddenEntries.constEnd())
+                visible.append(&it.value());
+        }
+    }
+    return visible;
+}
+
+// Packs ocultos: la entrada del índice solo trae el id y el hash del código; sus datos están en su fdz.json.
+// Se piden los de los packs que el jugador desbloqueó, los ya instalados y, en modo administrador, todos.
+void FdzMainWindow::loadHiddenEntries()
+{
+    QSet<QString> installed;
+    auto instances = APPLICATION->instances();
+    for (int row = 0; row < instances->rowCount(); ++row) {
+        auto instance = instances->getInstanceById(instances->data(instances->index(row), InstanceList::InstanceIDRole).toString());
+        if (instance && instance->isFdzPack())
+            installed.insert(instance->getManagedPackID());
+    }
+    for (const FdzPackEntry& stub : m_index.packs) {
+        if (stub.hidden && (m_admin || m_unlocked.contains(stub.id) || installed.contains(stub.id)))
+            fetchHiddenMeta(stub);
+    }
+}
+
+void FdzMainWindow::fetchHiddenMeta(const FdzPackEntry& stub)
+{
+    const QString id = stub.id;
+    const QString cacheFile = QDir("cache").absoluteFilePath("fdz/hidden/" + id + ".json");
+
+    // Primero la copia guardada (así se ve también sin conexión); después se pide la versión al día.
+    if (!m_hiddenEntries.contains(id)) {
+        FdzPack::PackMeta meta;
+        QString ignored;
+        try {
+            if (FdzPack::parsePackMeta(FS::read(cacheFile), meta, ignored) && meta.id == id)
+                m_hiddenEntries.insert(id, FdzPackIndex::hiddenEntryFromMeta(stub, meta));
+        } catch (const Exception&) {
+            // todavía no hay copia
+        }
+    }
+
+    const QUrl url = FdzPack::fileUrl(FdzPackIndex::packUrl(QUrl(BuildConfig.FDZ_PACKS_URL), id), "fdz.json");
+    if (url.isEmpty())
+        return;
+    auto [download, body] = Net::Download::makeByteArray(url);
+    auto job = makeShared<NetJob>(tr("Datos del modpack"), APPLICATION->network());
+    job->addNetAction(download);
+    QByteArray* response = body;  // vive mientras viva la descarga, que la guarda el trabajo
+    connect(job.get(), &NetJob::succeeded, this, [this, response, stub, id, cacheFile] {
+        FdzPack::PackMeta meta;
+        QString error;
+        if (!FdzPack::parsePackMeta(*response, meta, error) || meta.id != id) {
+            qWarning() << "Modpack oculto" << id << ": datos no válidos:" << error;
+            return;
+        }
+        try {
+            FS::write(cacheFile, *response);
+        } catch (const Exception& e) {
+            qWarning() << "No se pudo guardar la copia de los datos del modpack oculto:" << e.cause();
+        }
+        const FdzPackEntry entry = FdzPackIndex::hiddenEntryFromMeta(stub, meta);
+        m_hiddenEntries.insert(id, entry);
+        loadPackIcon(entry);
+        if (m_pendingUnlock == id) {
+            m_pendingUnlock.clear();
+            if (!isInstalled(id))
+                m_selectedId = kRemotePrefix + id;
+            CustomMessageBox::selectable(this, tr("Modpack desbloqueado"), tr("Ya puedes jugar %1.").arg(entry.name), QMessageBox::Information)
+                ->show();
+        }
+        reloadInstances();
+    });
+    connect(job.get(), &NetJob::finished, this, [this, raw = job.get()] {
+        m_iconJobs.removeIf([raw](const NetJob::Ptr& other) { return other.get() == raw; });
+    });
+    m_iconJobs.append(job);
+    job->start();
+}
+
+bool FdzMainWindow::isInstalled(const QString& packId) const
+{
+    auto instances = APPLICATION->instances();
+    for (int row = 0; row < instances->rowCount(); ++row) {
+        auto instance = instances->getInstanceById(instances->data(instances->index(row), InstanceList::InstanceIDRole).toString());
+        if (instance && instance->isFdzPack() && instance->getManagedPackID() == packId)
+            return true;
+    }
+    return false;
+}
+
+void FdzMainWindow::unlockWithCode()
+{
+    bool ok = false;
+    const QString code = QInputDialog::getText(this, tr("Código de acceso"), tr("Escribe el código del modpack que te dieron:"), QLineEdit::Normal,
+                                               QString(), &ok);
+    if (!ok || code.trimmed().isEmpty())
+        return;
+    if (!m_indexLoaded) {
+        CustomMessageBox::selectable(this, tr("Código de acceso"), tr("No se pudo consultar la lista de modpacks. Revisa tu conexión e inténtalo de nuevo."),
+                                     QMessageBox::Warning)
+            ->show();
+        return;
+    }
+    const FdzPackEntry* stub = m_index.findHiddenByCode(code);
+    if (!stub) {
+        CustomMessageBox::selectable(this, tr("Código de acceso"), tr("Ese código no abre ningún modpack."), QMessageBox::Warning)->show();
+        return;
+    }
+    m_unlocked.insert(stub->id);
+    QStringList ids = m_unlocked.values();
+    ids.sort();
+    APPLICATION->settings()->set("FdzUnlockedPacks", ids.join(','));
+    m_pendingUnlock = stub->id;
+    fetchHiddenMeta(*stub);
 }
 
 QPixmap FdzMainWindow::packPixmap(const FdzPackEntry* remote, BaseInstance* instance) const
@@ -1424,6 +1573,14 @@ void FdzMainWindow::deleteSelected()
 
 void FdzMainWindow::showClassicWindow()
 {
+    // Modo administrador: además de la ventana clásica, la lista muestra los packs ocultos (solo en esta sesión).
+    if (!m_admin) {
+        m_admin = true;
+        if (m_indexLoaded) {
+            loadHiddenEntries();
+            reloadInstances();
+        }
+    }
     if (!m_classic)
         return;
     m_classic->setWindowState(m_classic->windowState() & ~Qt::WindowMinimized);
