@@ -10,7 +10,7 @@
  *        { "id": "keo-1211", "nombre": "...", "descripcion": "...", "icono": "icon.png",
  *          "version": "1.4.0", "minecraft": "1.21.1",
  *          "loader": { "tipo": "neoforge", "version": "21.1.266" },
- *          "actualizado": "2026-11-29" },
+ *          "actualizado": "2026-11-29", "notas": "Se agregó X" },
  *        { "id": "h-7f3a9c", "oculto": true, "codigo-hash": "<sha256 del código>" }
  *      ]
  *    }
@@ -41,6 +41,7 @@ struct FdzPackEntry {
     QString loaderType;  // neoforge, forge, fabric o quilt
     QString loaderVersion;
     QString updated;
+    QString notes;  // novedades de la última versión (texto corto)
     bool hidden = false;
     QString codeHash;  // sha256 en hexadecimal; solo en packs ocultos
 };

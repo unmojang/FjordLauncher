@@ -16,6 +16,7 @@
 
 #include "Application.h"
 #include "BuildConfig.h"
+#include "FdzPackFormat.h"
 #include "FileSystem.h"
 #include "net/Download.h"
 
@@ -52,6 +53,10 @@ bool parseEntry(const QJsonObject& obj, FdzPackEntry& entry, QString& why)
     entry.version = obj.value("version").toString();
     entry.minecraft = obj.value("minecraft").toString();
     entry.updated = obj.value("actualizado").toString();
+    entry.notes = obj.value("notas").toString();
+    // El ícono se pide al servidor con esta ruta: tiene que quedarse dentro de la carpeta del pack.
+    if (!entry.icon.isEmpty() && !FdzPack::isSafeRelativePath(entry.icon))
+        entry.icon.clear();
 
     const QJsonObject loader = obj.value("loader").toObject();
     entry.loaderType = loader.value("tipo").toString().toLower();

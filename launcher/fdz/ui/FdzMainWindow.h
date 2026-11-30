@@ -12,11 +12,15 @@
 
 #pragma once
 
+#include <QHash>
+#include <QPixmap>
 #include <QPointer>
 #include <QRect>
 #include <QWidget>
 #include <memory>
 
+#include "fdz/modpacks/FdzPackIndex.h"
+#include "net/NetJob.h"
 #include "settings/SettingsObject.h"
 
 class MainWindow;
@@ -80,6 +84,16 @@ class FdzMainWindow : public QWidget {
     // Datos
     void reloadInstances();
     void selectInstance(const QString& id);
+
+    // Modpacks del repo (índice general): los que ya están instalados se muestran como instancias y los que
+    // faltan, como "por instalar". Una ficha por pack con ícono, descripción, versiones y novedades.
+    void refreshIndex();
+    void loadPackIcon(const FdzPackEntry& entry);
+    void applyPackIcons();
+    const FdzPackEntry* selectedRemote() const;
+    const FdzPackEntry* remoteEntryFor(BaseInstance* instance) const;
+    QPixmap packPixmap(const FdzPackEntry* remote, BaseInstance* instance) const;
+    void installAndPlay(const FdzPackEntry& entry);
     BaseInstance* selectedInstance() const;
     void refreshPackCard();
     void updateInstanceMenu();
@@ -117,6 +131,19 @@ class FdzMainWindow : public QWidget {
     QLabel* m_playTimeLabel = nullptr;
     QLabel* m_emptyHint = nullptr;
     QLabel* m_newsLabel = nullptr;
+    QLabel* m_packDescription = nullptr;
+    QLabel* m_packNotes = nullptr;
+    QPushButton* m_instanceButton = nullptr;
+
+    FdzPackIndex m_index;
+    bool m_indexLoaded = false;
+    bool m_indexFromCache = false;
+    bool m_indexFailed = false;
+    QList<NetJob::Ptr> m_iconJobs;  // descargas de íconos en curso
+    QPointer<FdzPackIndexTask> m_indexTask;
+    QTimer* m_indexTimer = nullptr;
+    QHash<QString, QPixmap> m_packIcons;  // íconos de los packs del repo, por id
+    bool m_installing = false;
     QLabel* m_statusDot = nullptr;
     QLabel* m_statusLabel = nullptr;
 

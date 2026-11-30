@@ -45,6 +45,27 @@ class FdzPackIndexTest : public QObject {
         QVERIFY(index.find("no-existe") == nullptr);
     }
 
+    void readsNotesAndDropsUnsafeIcons()
+    {
+        const QByteArray json = R"({
+            "formato": 1,
+            "packs": [
+              { "id": "con-notas", "nombre": "A", "version": "1", "minecraft": "1.21.1", "icono": "icon.png",
+                "notas": "Se agregó X y se corrigió Y", "loader": { "tipo": "fabric", "version": "0.16" } },
+              { "id": "icono-malo", "nombre": "B", "version": "1", "minecraft": "1.21.1", "icono": "../../fuera.png",
+                "loader": { "tipo": "fabric", "version": "0.16" } }
+            ]
+        })";
+        FdzPackIndex index;
+        QString error;
+        QVERIFY(FdzPackIndex::parse(json, index, error));
+        QCOMPARE(index.packs.size(), 2);
+        QCOMPARE(index.find("con-notas")->notes, QString("Se agregó X y se corrigió Y"));
+        QCOMPARE(index.find("con-notas")->icon, QString("icon.png"));
+        // un ícono que se sale de la carpeta se ignora, pero el pack se conserva
+        QVERIFY(index.find("icono-malo")->icon.isEmpty());
+    }
+
     void skipsBrokenEntriesButKeepsTheRest()
     {
         const QByteArray json = R"({
