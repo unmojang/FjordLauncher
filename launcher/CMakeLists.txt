@@ -559,6 +559,12 @@ set(PACKWIZ_SOURCES
     modplatform/packwiz/Packwiz.cpp
 )
 
+# FDZ Launcher: modpacks propios (repo de modpacks en GitHub Pages)
+set(FDZ_MODPACK_SOURCES
+    fdz/modpacks/FdzPackIndex.h
+    fdz/modpacks/FdzPackIndex.cpp
+)
+
 set(TECHNIC_SOURCES
     modplatform/technic/SingleZipPackInstallTask.h
     modplatform/technic/SingleZipPackInstallTask.cpp
@@ -755,6 +761,7 @@ set(LOGIC_SOURCES
     ${MODRINTH_SOURCES}
     ${PACKWIZ_SOURCES}
     ${TECHNIC_SOURCES}
+    ${FDZ_MODPACK_SOURCES}
 )
 
 if(APPLE AND Launcher_ENABLE_UPDATER)

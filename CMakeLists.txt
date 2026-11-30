@@ -193,6 +193,9 @@ set(Launcher_BUILD_PLATFORM "unknown" CACHE STRING "A short string identifying t
 # Github repo URL with releases for updater
 set(Launcher_UPDATER_GITHUB_REPO "https://github.com/frankodiazDev/FDZLauncher" CACHE STRING "Base github URL for the updater.")
 
+# FDZ Launcher: sitio (GitHub Pages) del repo de modpacks; ahí están index.json y packs/<id>/
+set(Launcher_FDZ_PACKS_URL "https://frankodiazdev.github.io/fdz-modpacks/" CACHE STRING "Base URL of the FDZ modpacks site.")
+
 # Name to help updater identify valid artifacts
 set(Launcher_BUILD_ARTIFACT "" CACHE STRING "Artifact name to help the updater identify valid artifacts.")
 

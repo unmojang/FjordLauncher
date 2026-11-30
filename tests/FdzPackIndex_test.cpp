@@ -1,0 +1,126 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// FDZ Launcher: lectura del índice general de modpacks (fdz/modpacks/FdzPackIndex.h)
+
+#include <QTest>
+
+#include "fdz/modpacks/FdzPackIndex.h"
+
+namespace {
+const char* kHash = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+}
+
+class FdzPackIndexTest : public QObject {
+    Q_OBJECT
+   private slots:
+    void parsesVisibleAndHiddenPacks()
+    {
+        QByteArray json = R"({
+            "formato": 1,
+            "packs": [
+              { "id": "keo-1211", "nombre": "KEO", "descripcion": "Pack principal", "icono": "icon.png",
+                "version": "1.4.0", "minecraft": "1.21.1", "actualizado": "2026-11-29",
+                "loader": { "tipo": "NeoForge", "version": "21.1.266" } },
+              { "id": "h-7f3a9c", "oculto": true, "codigo-hash": "@HASH@" }
+            ]
+        })";
+        json.replace("@HASH@", kHash);
+        FdzPackIndex index;
+        QString error;
+        QVERIFY(FdzPackIndex::parse(json, index, error));
+        QCOMPARE(index.packs.size(), 2);
+
+        const FdzPackEntry* keo = index.find("keo-1211");
+        QVERIFY(keo);
+        QCOMPARE(keo->name, QString("KEO"));
+        QCOMPARE(keo->loaderType, QString("neoforge"));  // se normaliza a minúsculas
+        QCOMPARE(keo->loaderVersion, QString("21.1.266"));
+        QVERIFY(!keo->hidden);
+
+        const FdzPackEntry* hidden = index.find("h-7f3a9c");
+        QVERIFY(hidden);
+        QVERIFY(hidden->hidden);
+        QCOMPARE(hidden->codeHash, QString(kHash));
+        QVERIFY(hidden->name.isEmpty());
+
+        QVERIFY(index.find("no-existe") == nullptr);
+    }
+
+    void skipsBrokenEntriesButKeepsTheRest()
+    {
+        const QByteArray json = R"({
+            "formato": 1,
+            "packs": [
+              { "id": "../malo", "nombre": "X", "version": "1", "minecraft": "1.21.1",
+                "loader": { "tipo": "fabric", "version": "0.16" } },
+              { "id": "sin-loader", "nombre": "X", "version": "1", "minecraft": "1.21.1" },
+              { "id": "loader-raro", "nombre": "X", "version": "1", "minecraft": "1.21.1",
+                "loader": { "tipo": "liteloader", "version": "1" } },
+              { "id": "oculto-sin-hash", "oculto": true },
+              { "id": "bueno", "nombre": "Bueno", "version": "2.0.0", "minecraft": "1.20.1",
+                "loader": { "tipo": "fabric", "version": "0.16.0" } },
+              { "id": "bueno", "nombre": "Repetido", "version": "9", "minecraft": "1.20.1",
+                "loader": { "tipo": "fabric", "version": "0.16.0" } }
+            ]
+        })";
+        FdzPackIndex index;
+        QString error;
+        QVERIFY(FdzPackIndex::parse(json, index, error));
+        QCOMPARE(index.packs.size(), 1);
+        QCOMPARE(index.packs.first().id, QString("bueno"));
+        QCOMPARE(index.packs.first().name, QString("Bueno"));  // se queda la primera, no la repetida
+    }
+
+    void rejectsBadDocuments()
+    {
+        FdzPackIndex index;
+        QString error;
+
+        QVERIFY(!FdzPackIndex::parse("esto no es json", index, error));
+        QVERIFY(!error.isEmpty());
+
+        error.clear();
+        QVERIFY(!FdzPackIndex::parse(R"({ "packs": [] })", index, error));  // sin formato
+        QVERIFY(!error.isEmpty());
+
+        error.clear();
+        QVERIFY(!FdzPackIndex::parse(R"({ "formato": 2, "packs": [] })", index, error));  // más nuevo que el launcher
+        QVERIFY(!error.isEmpty());
+    }
+
+    void emptyIndexIsValid()
+    {
+        FdzPackIndex index;
+        QString error;
+        QVERIFY(FdzPackIndex::parse(R"({ "formato": 1, "packs": [] })", index, error));
+        QVERIFY(index.packs.isEmpty());
+    }
+
+    void idValidation()
+    {
+        QVERIFY(FdzPackIndex::isValidId("keo-1211"));
+        QVERIFY(FdzPackIndex::isValidId("h-7f3a9c"));
+        QVERIFY(FdzPackIndex::isValidId("a"));
+        QVERIFY(!FdzPackIndex::isValidId(""));
+        QVERIFY(!FdzPackIndex::isValidId("-empieza-con-guion"));
+        QVERIFY(!FdzPackIndex::isValidId("Mayusculas"));
+        QVERIFY(!FdzPackIndex::isValidId("con espacio"));
+        QVERIFY(!FdzPackIndex::isValidId("a/b"));
+        QVERIFY(!FdzPackIndex::isValidId(".."));
+        QVERIFY(!FdzPackIndex::isValidId(QString(65, 'a')));  // más de 64 caracteres
+    }
+
+    void packUrlBuildsFolderUnderSite()
+    {
+        QCOMPARE(FdzPackIndex::packUrl(QUrl("https://ejemplo.github.io/fdz-modpacks/"), "keo-1211").toString(),
+                 QString("https://ejemplo.github.io/fdz-modpacks/packs/keo-1211/"));
+        // sin barra final también funciona
+        QCOMPARE(FdzPackIndex::packUrl(QUrl("https://ejemplo.github.io/fdz-modpacks"), "keo-1211").toString(),
+                 QString("https://ejemplo.github.io/fdz-modpacks/packs/keo-1211/"));
+        // un id que no sirve no genera URL
+        QVERIFY(FdzPackIndex::packUrl(QUrl("https://ejemplo.github.io/fdz-modpacks/"), "../x").isEmpty());
+    }
+};
+
+QTEST_GUILESS_MAIN(FdzPackIndexTest)
+
+#include "FdzPackIndex_test.moc"

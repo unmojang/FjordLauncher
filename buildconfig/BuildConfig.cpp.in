@@ -66,6 +66,7 @@ Config::Config()
     BUILD_ARTIFACT = "@Launcher_BUILD_ARTIFACT@";
     BUILD_DATE = "@Launcher_BUILD_TIMESTAMP@";
     UPDATER_GITHUB_REPO = "@Launcher_UPDATER_GITHUB_REPO@";
+    FDZ_PACKS_URL = "@Launcher_FDZ_PACKS_URL@";
 
     COMPILER_NAME = "@Launcher_COMPILER_NAME@";
     COMPILER_VERSION = "@Launcher_COMPILER_VERSION@";
