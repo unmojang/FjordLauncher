@@ -559,28 +559,6 @@ set(PACKWIZ_SOURCES
     modplatform/packwiz/Packwiz.cpp
 )
 
-# FDZ Launcher: modpacks propios (repo de modpacks en GitHub Pages)
-set(FDZ_MODPACK_SOURCES
-    fdz/modpacks/FdzPackIndex.h
-    fdz/modpacks/FdzPackIndex.cpp
-    fdz/modpacks/FdzPackFormat.h
-    fdz/modpacks/FdzPackFormat.cpp
-    fdz/modpacks/FdzPackState.h
-    fdz/modpacks/FdzPackState.cpp
-    fdz/modpacks/FdzPackSync.h
-    fdz/modpacks/FdzPackSync.cpp
-    fdz/modpacks/FdzInstanceCreationTask.h
-    fdz/modpacks/FdzInstanceCreationTask.cpp
-    fdz/modpacks/FdzPackSyncStep.h
-    fdz/modpacks/FdzPackSyncStep.cpp
-    fdz/modpacks/FdzServersDat.h
-    fdz/modpacks/FdzServersDat.cpp
-    fdz/modpacks/FdzWorlds.h
-    fdz/modpacks/FdzWorlds.cpp
-    fdz/modpacks/FdzNews.h
-    fdz/modpacks/FdzNews.cpp
-)
-
 set(TECHNIC_SOURCES
     modplatform/technic/SingleZipPackInstallTask.h
     modplatform/technic/SingleZipPackInstallTask.cpp
@@ -777,7 +755,6 @@ set(LOGIC_SOURCES
     ${MODRINTH_SOURCES}
     ${PACKWIZ_SOURCES}
     ${TECHNIC_SOURCES}
-    ${FDZ_MODPACK_SOURCES}
 )
 
 if(APPLE AND Launcher_ENABLE_UPDATER)
@@ -790,10 +767,6 @@ SET(LAUNCHER_SOURCES
     # FDZ Launcher: ventana principal para jugadores
     fdz/ui/FdzMainWindow.h
     fdz/ui/FdzMainWindow.cpp
-    fdz/ui/FdzMemoryDialog.h
-    fdz/ui/FdzMemoryDialog.cpp
-    fdz/ui/FdzNewsDialog.h
-    fdz/ui/FdzNewsDialog.cpp
     fdz/ui/FdzPalette.h
     fdz/ui/FdzTheme.h
     fdz/ui/FdzTheme.cpp

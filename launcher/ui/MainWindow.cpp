@@ -39,7 +39,6 @@
  */
 
 #include "Application.h"
-#include "fdz/ui/FdzMemoryDialog.h"
 #include "BuildConfig.h"
 #include "FileSystem.h"
 
@@ -1324,12 +1323,6 @@ void MainWindow::on_actionEditInstance_triggered()
     if (!m_selectedInstance)
         return;
 
-    // FDZ Launcher: un modpack cerrado no se edita; solo se ajusta su memoria.
-    if (m_selectedInstance->isFdzPack()) {
-        FdzMemoryDialog::edit(m_selectedInstance, this);
-        return;
-    }
-
     if (m_selectedInstance->canEdit()) {
         APPLICATION->showInstanceWindow(m_selectedInstance);
     } else {
@@ -1594,18 +1587,6 @@ void MainWindow::instanceChanged(const QModelIndex& current, [[maybe_unused]] co
 
         ui->actionKillInstance->setEnabled(m_selectedInstance->isRunning());
         ui->actionExportInstance->setEnabled(m_selectedInstance->canExport());
-
-        // FDZ Launcher: un modpack cerrado no se copia, no se exporta, no se renombra ni cambia de ícono.
-        const bool closedPack = m_selectedInstance->isFdzPack();
-        if (closedPack) {
-            ui->actionCopyInstance->setEnabled(false);
-            ui->actionExportInstance->setEnabled(false);
-        }
-        ui->actionRenameInstance->setEnabled(!closedPack);
-        ui->actionChangeInstIcon->setEnabled(!closedPack);
-        renameButton->setEnabled(!closedPack);
-        changeIconButton->setEnabled(!closedPack);
-
         renameButton->setText(m_selectedInstance->name());
         m_statusLeft->setText(m_selectedInstance->getStatusbarDescription());
         updateStatusCenter();
