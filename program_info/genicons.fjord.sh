@@ -40,7 +40,7 @@ else
     echo "ERROR: requires inkscape and icotool in PATH"
 fi
 
-if command -v "inkscape" && command -v "magick"; then
+if command -v "inkscape" && command -v "magick" && command -v "icnsutil"; then
     # macOS ICNS
     d=$(mktemp -d)
 
@@ -48,19 +48,21 @@ if command -v "inkscape" && command -v "magick"; then
 
     mkdir -p "$d"
 
-    svg2png org.unmojang.FjordLauncher.bigsur.svg "$d/icon_512x512@2.png" 1024 1024
-    magick convert "$d/icon_512x512@2.png" -resize 16x16 "$d/icon_16x16.png"
-    magick convert "$d/icon_512x512@2.png" -resize 32x32 "$d/icon_16x16@2.png"
-    magick convert "$d/icon_512x512@2.png" -resize 32x32 "$d/icon_32x32.png"
-    magick convert "$d/icon_512x512@2.png" -resize 64x64 "$d/icon_32x32@2.png"
-    magick convert "$d/icon_512x512@2.png" -resize 128x128 "$d/icon_128x128.png"
-    magick convert "$d/icon_512x512@2.png" -resize 256x256 "$d/icon_128x128@2.png"
-    magick convert "$d/icon_512x512@2.png" -resize 256x256 "$d/icon_256x256.png"
-    magick convert "$d/icon_512x512@2.png" -resize 512x512 "$d/icon_256x256@2.png"
-    magick convert "$d"/* fjordlauncher.icns
+    svg2png org.unmojang.FjordLauncher.bigsur.svg "$d/icon_512x512@2x.png" 1024 1024
+    magick convert "$d/icon_512x512@2x.png" -resize 16x16 "$d/icon_16x16.png"
+    magick convert "$d/icon_512x512@2x.png" -resize 32x32 "$d/icon_16x16@2x.png"
+    magick convert "$d/icon_512x512@2x.png" -resize 32x32 "$d/icon_32x32.png"
+    magick convert "$d/icon_512x512@2x.png" -resize 64x64 "$d/icon_32x32@2x.png"
+    magick convert "$d/icon_512x512@2x.png" -resize 128x128 "$d/icon_128x128.png"
+    magick convert "$d/icon_512x512@2x.png" -resize 256x256 "$d/icon_128x128@2x.png"
+    magick convert "$d/icon_512x512@2x.png" -resize 256x256 "$d/icon_256x256.png"
+    magick convert "$d/icon_512x512@2x.png" -resize 512x512 "$d/icon_256x256@2x.png"
+    magick convert "$d/icon_512x512@2x.png" -resize 512x512 "$d/icon_512x512.png"
+
+    icnsutil compose -f fjordlauncher.icns "$d"/*.png
 else
     echo 'ERROR: macOS icons were NOT generated!' >&2
-    echo 'ERROR: requires inkscape and magick in $PATH'
+    echo 'ERROR: requires inkscape, magick and icnsutil in $PATH'
 fi
 
 # replace icon in themes
