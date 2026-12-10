@@ -8,13 +8,6 @@ body:
       ### Use this form to suggest a feature for Fjord Launcher.
 - type: input
   attributes:
-    label: Role
-    description: In what way do you use Fjord Launcher that needs this feature?
-    placeholder: I play modded Minecraft.
-  validations:
-    required: true
-- type: input
-  attributes:
     label: Suggestion
     description: What do you want Fjord Launcher to do?
     placeholder: I want the cat button to meow.

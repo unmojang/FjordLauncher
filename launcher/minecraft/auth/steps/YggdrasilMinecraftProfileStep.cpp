@@ -24,7 +24,7 @@ void YggdrasilMinecraftProfileStep::perform()
     QUrl url = QUrl(m_data->sessionServerUrl() + "/session/minecraft/profile/" + m_data->minecraftProfile.id);
     auto headers = QList<Net::HeaderPair>{ { "Content-Type", "application/json" }, { "Accept", "application/json" } };
 
-    auto [request, response] = Net::Download::makeByteArray(url);
+    auto [request, response] = Net::Request::makeByteArray(url);
     m_request = request;
     m_request->addHeaderProxy(std::make_unique<Net::RawHeaderProxy>(headers));
 

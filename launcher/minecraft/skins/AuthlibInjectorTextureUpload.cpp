@@ -36,48 +36,53 @@
 #include "AuthlibInjectorTextureUpload.h"
 
 #include <QHttpMultiPart>
+#include <QHttpPart>
+#include <QNetworkRequest>
+#include <QUrl>
+#include <memory>
 
 #include "FileSystem.h"
 #include "net/DummySink.h"
+#include "net/Logging.h"
 #include "net/RawHeaderProxy.h"
 
-AuthlibInjectorTextureUpload::AuthlibInjectorTextureUpload(QString path, std::optional<QString> skin_variant) : NetRequest(), m_path(path), m_skin_variant(skin_variant)
+Net::Request::Ptr makeAuthlibInjectorTextureUploadRequest(MinecraftAccountPtr account, QString path, std::optional<QString> skinVariant)
 {
-    logCat = taskMCSkinsLogC;
-}
+    const QString textureType = skinVariant.has_value() ? "skin" : "cape";
 
-QNetworkReply* AuthlibInjectorTextureUpload::getReply(QNetworkRequest& request)
-{
-    QHttpMultiPart* multiPart = new QHttpMultiPart(QHttpMultiPart::FormDataType, this);
+    auto getPayload = [path, skinVariant]() -> std::expected<QHttpMultiPart*, QString> {
+        auto contents = FS::read(path);
+        if (!contents) {
+            return std::unexpected(contents.error());
+        }
 
-    QHttpPart file;
-    file.setHeader(QNetworkRequest::ContentTypeHeader, QVariant("image/png"));
-    file.setHeader(QNetworkRequest::ContentDispositionHeader, QVariant("form-data; name=\"file\"; filename=\"texture.png\""));
-    file.setBody(FS::read(m_path));
-    multiPart->append(file);
+        auto* multiPart = new QHttpMultiPart(QHttpMultiPart::FormDataType);
 
-    if (m_skin_variant.has_value()) {
-        QHttpPart model;
-        model.setHeader(QNetworkRequest::ContentDispositionHeader, QVariant("form-data; name=\"model\""));
-        model.setBody(m_skin_variant->toUtf8());
-        multiPart->append(model);
-    }
+        QHttpPart file;
+        file.setHeader(QNetworkRequest::ContentTypeHeader, QVariant("image/png"));
+        file.setHeader(QNetworkRequest::ContentDispositionHeader, QVariant("form-data; name=\"file\"; filename=\"texture.png\""));
+        file.setBody(*contents);
+        multiPart->append(file);
 
-    setStatus(tr("Uploading texture"));
-    return m_network->put(request, multiPart);
-}
+        if (skinVariant.has_value()) {
+            QHttpPart model;
+            model.setHeader(QNetworkRequest::ContentDispositionHeader, QVariant("form-data; name=\"model\""));
+            model.setBody(skinVariant->toUtf8());
+            multiPart->append(model);
+        }
 
-AuthlibInjectorTextureUpload::Ptr AuthlibInjectorTextureUpload::make(MinecraftAccountPtr account, QString path, std::optional<QString> skin_variant)
-{
-    auto up = makeShared<AuthlibInjectorTextureUpload>(path, skin_variant);
-    QString token = account->accessToken();
+        return multiPart;
+    };
 
-    QString textureType = skin_variant.has_value() ? "skin" : "cape";
-    up->m_url = QUrl(account->accountServerUrl() + "/user/profile/" + account->profileId() + "/" + textureType);
-    up->setObjectName(QString("BYTES:") + up->m_url.toString());
-    up->m_sink.reset(new Net::DummySink());
-    up->addHeaderProxy(std::make_unique<Net::RawHeaderProxy>(QList<Net::HeaderPair>{
-        { "Authorization", QString("Bearer %1").arg(token).toLocal8Bit() },
+    auto req = Net::Request::makeCustomRequest({
+        .method = Net::HttpMethod::Put,
+        .url = QUrl(account->accountServerUrl() + "/user/profile/" + account->profileId() + "/" + textureType),
+        .data = getPayload,
+    });
+    req->setLogCat(taskMCSkinsLogC);
+    req->setSink(std::make_unique<Net::DummySink>());
+    req->addHeaderProxy(std::make_unique<Net::RawHeaderProxy>(QList<Net::HeaderPair>{
+        { .headerName = "Authorization", .headerValue = QString("Bearer %1").arg(account->accessToken()).toLocal8Bit() },
     }));
-    return up;
+    return req;
 }

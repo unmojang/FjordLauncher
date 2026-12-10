@@ -35,28 +35,23 @@
 
 #include "AuthlibInjectorTextureDelete.h"
 
+#include <QUrl>
+#include <memory>
+
 #include "net/DummySink.h"
+#include "net/Logging.h"
 #include "net/RawHeaderProxy.h"
 
-AuthlibInjectorTextureDelete::AuthlibInjectorTextureDelete(QString textureType) : NetRequest(), m_textureType(textureType)
+Net::Request::Ptr makeAuthlibInjectorTextureDeleteRequest(MinecraftAccountPtr account, const QString& textureType)
 {
-    logCat = taskMCSkinsLogC;
-}
-
-QNetworkReply* AuthlibInjectorTextureDelete::getReply(QNetworkRequest& request)
-{
-    setStatus(tr("Deleting texture"));
-    return m_network->deleteResource(request);
-}
-
-AuthlibInjectorTextureDelete::Ptr AuthlibInjectorTextureDelete::make(MinecraftAccountPtr account, QString textureType)
-{
-    auto up = makeShared<AuthlibInjectorTextureDelete>(textureType);
-    QString token = account->accessToken();
-    up->m_url = QUrl(account->accountServerUrl() + "/user/profile/" + account->profileId() + "/" + textureType);
-    up->m_sink.reset(new Net::DummySink());
-    up->addHeaderProxy(std::make_unique<Net::RawHeaderProxy>(QList<Net::HeaderPair>{
-        { "Authorization", QString("Bearer %1").arg(token).toLocal8Bit() },
+    auto req = Net::Request::makeCustomRequest({
+        .method = Net::HttpMethod::Delete,
+        .url = QUrl(account->accountServerUrl() + "/user/profile/" + account->profileId() + "/" + textureType),
+    });
+    req->setLogCat(taskMCSkinsLogC);
+    req->setSink(std::make_unique<Net::DummySink>());
+    req->addHeaderProxy(std::make_unique<Net::RawHeaderProxy>(QList<Net::HeaderPair>{
+        { .headerName = "Authorization", .headerValue = QString("Bearer %1").arg(account->accessToken()).toLocal8Bit() },
     }));
-    return up;
+    return req;
 }

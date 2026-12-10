@@ -4,7 +4,7 @@
 
 #include "minecraft/auth/AuthStep.h"
 #include "net/NetJob.h"
-#include "net/Upload.h"
+#include "net/Request.h"
 
 class Yggdrasil;
 
@@ -30,7 +30,7 @@ class YggdrasilStep : public AuthStep {
     void processError(QJsonObject responseData);
 
     std::optional<QString> m_password;
-    Net::Upload::Ptr m_request;
+    Net::Request::Ptr m_request;
     NetJob::Ptr m_task;
     bool m_didSelectProfile = false;
 };

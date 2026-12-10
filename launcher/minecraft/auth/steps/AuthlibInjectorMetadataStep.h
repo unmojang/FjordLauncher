@@ -3,7 +3,7 @@
 
 #include "minecraft/auth/AuthStep.h"
 #include "net/NetJob.h"
-#include "net/Download.h"
+#include "net/Request.h"
 
 class AuthlibInjectorMetadataStep : public AuthStep {
     Q_OBJECT
@@ -17,9 +17,10 @@ class AuthlibInjectorMetadataStep : public AuthStep {
     QString describe() override;
 
    private slots:
-    void onRequestDone(QByteArray* response);
+    void onRequestDone();
 
    private:
-    Net::Download::Ptr m_request;
+    Net::Request::Ptr m_request;
     NetJob::Ptr m_task;
+    QString* m_metadata = nullptr;
 };

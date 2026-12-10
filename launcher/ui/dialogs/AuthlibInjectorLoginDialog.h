@@ -66,5 +66,8 @@ class AuthlibInjectorLoginDialog : public QDialog {
     MinecraftAccountPtr m_account;
     Task::Ptr m_loginTask;
     Task::Ptr m_apiLocationTask;
-    GetAuthlibInjectorApiLocation::Ptr m_apiLocationRequest;
+    Net::Request::Ptr m_apiLocationRequest;
+    QString* m_apiLocationHeader = nullptr;
+    QString m_username;
+    QUrl m_authlibInjectorUrl;
 };

@@ -18,40 +18,9 @@
 
 #pragma once
 
-#include "minecraft/auth/MinecraftAccount.h"
-#include "net/NetRequest.h"
+#include <QString>
+#include <utility>
 
-class GetAuthlibInjectorApiLocation : public Net::NetRequest {
-    Q_OBJECT
-   public:
-    using Ptr = shared_qobject_ptr<GetAuthlibInjectorApiLocation>;
-    GetAuthlibInjectorApiLocation(QUrl url, MinecraftAccountPtr account, QString username);
-    virtual ~GetAuthlibInjectorApiLocation() = default;
+#include "net/Request.h"
 
-    static GetAuthlibInjectorApiLocation::Ptr make(QUrl url, MinecraftAccountPtr account, QString username);
-
-    MinecraftAccountPtr getAccount();
-
-    class Sink : public Net::Sink {
-       public:
-        Sink(GetAuthlibInjectorApiLocation& outer) : m_outer(outer) {}
-        virtual ~Sink() = default;
-
-       public:
-        auto init(QNetworkRequest& request) -> Task::State override;
-        auto write(QByteArray& data) -> Task::State override;
-        auto abort() -> Task::State override;
-        auto finalize(QNetworkReply& reply) -> Task::State override;
-        auto hasLocalData() -> bool override { return false; }
-
-       private:
-        GetAuthlibInjectorApiLocation& m_outer;
-    };
-
-   protected slots:
-    virtual QNetworkReply* getReply(QNetworkRequest&) override;
-
-   private:
-    MinecraftAccountPtr m_account;
-    QString m_username;
-};
+std::pair<Net::Request::Ptr, QString*> makeGetAuthlibInjectorApiLocationRequest(const QUrl& url);

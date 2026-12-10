@@ -58,7 +58,7 @@ void YggdrasilStep::login(QString password)
     QJsonDocument doc(req);
     QByteArray requestData = doc.toJson();
 
-    auto [request, response] = Net::Upload::makeByteArray(url, requestData);
+    auto [request, response] = Net::Request::makeByteArray(url, requestData);
     m_request = request;
     m_request->addHeaderProxy(std::make_unique<Net::RawHeaderProxy>(headers));
 
@@ -104,7 +104,7 @@ void YggdrasilStep::refresh()
     QJsonDocument doc(req);
     QByteArray requestData = doc.toJson();
 
-    auto [request, response] = Net::Upload::makeByteArray(url, requestData);
+    auto [request, response] = Net::Request::makeByteArray(url, requestData);
     m_request = request;
     m_request->addHeaderProxy(std::make_unique<Net::RawHeaderProxy>(headers));
 

@@ -18,21 +18,7 @@
 
 #pragma once
 
-#include <minecraft/auth/MinecraftAccount.h>
-#include "net/NetRequest.h"
+#include "minecraft/auth/MinecraftAccount.h"
+#include "net/Request.h"
 
-class AuthlibInjectorTextureDelete : public Net::NetRequest {
-    Q_OBJECT
-   public:
-    using Ptr = shared_qobject_ptr<AuthlibInjectorTextureDelete>;
-    AuthlibInjectorTextureDelete(QString textureType);
-    virtual ~AuthlibInjectorTextureDelete() = default;
-
-    static AuthlibInjectorTextureDelete::Ptr make(MinecraftAccountPtr account, QString textureType);
-
-   protected:
-    virtual QNetworkReply* getReply(QNetworkRequest&) override;
-
-   private:
-    QString m_textureType;
-};
+Net::Request::Ptr makeAuthlibInjectorTextureDeleteRequest(MinecraftAccountPtr account, const QString& textureType);

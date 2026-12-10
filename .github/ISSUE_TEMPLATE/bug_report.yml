@@ -21,14 +21,14 @@ body:
     - macOS
     - Linux
     - Other
-- type: textarea
+- type: input
   attributes:
     label: Version of Fjord Launcher
     description: The version of Fjord Launcher used in the bug report.
     placeholder: Fjord Launcher 5.1
   validations:
     required: true
-- type: textarea
+- type: input
   attributes:
     label: Version of Qt
     description: The version of Qt used in the bug report. You can find it in Help -> About Fjord Launcher -> About Qt.
@@ -39,20 +39,20 @@ body:
   attributes:
     label: Description of bug
     description: What did you expect to happen, what happened, and why is it incorrect?
-    placeholder: The parrot button should show a parrot, but it showed a cat instead!
+    placeholder: The cat button should show a cat, but it showed a dog instead!
   validations:
     required: true
 - type: textarea
   attributes:
     label: Steps to reproduce
     description: A bulleted list, or an exported instance if relevant.
-    placeholder: "* Press the parrot button"
+    placeholder: "* Press the cat button"
   validations:
     required: true
 - type: textarea
   attributes:
-    label: Suspected cause
-    description: If you know what could be causing this bug, describe it here.
+    label: Other information
+    description: If you have an idea where the problem might lie, let us know that here. Please include any pointers to code, relevant changes, or related issues you know of.
   validations:
     required: false
 - type: checkboxes

@@ -23,6 +23,7 @@
 #include "Application.h"
 #include "GetAuthlibInjectorApiLocation.h"
 
+#include <QDebug>
 #include <QtWidgets/QPushButton>
 
 AuthlibInjectorLoginDialog::AuthlibInjectorLoginDialog(QWidget* parent) : QDialog(parent), ui(new Ui::AuthlibInjectorLoginDialog)
@@ -115,7 +116,13 @@ void AuthlibInjectorLoginDialog::accept()
     netJob->setAutoRetryLimit(0);
 
     auto username = ui->userTextBox->text();
-    m_apiLocationRequest = GetAuthlibInjectorApiLocation::make(fixedAuthlibInjectorUrl, m_account, username);
+
+    auto [req, header] = makeGetAuthlibInjectorApiLocationRequest(QUrl(fixedAuthlibInjectorUrl));
+    m_apiLocationRequest = req;
+    m_apiLocationHeader = header;
+    m_username = username;
+    m_authlibInjectorUrl = QUrl(fixedAuthlibInjectorUrl);
+
     netJob->addNetAction(m_apiLocationRequest);
 
     m_apiLocationTask.reset(netJob);
@@ -176,7 +183,16 @@ void AuthlibInjectorLoginDialog::onTaskFailed(const QString& reason)
 
 void AuthlibInjectorLoginDialog::onApiLocationTaskSucceeded()
 {
-    m_account = m_apiLocationRequest->getAccount();
+    QUrl url = m_authlibInjectorUrl;
+    const QString location = m_apiLocationHeader ? *m_apiLocationHeader : QString();
+    if (!location.isEmpty()) {
+        url = url.resolved(location);
+    } else {
+        qDebug() << "X-Authlib-Injector-API-Location header not found!";
+    }
+
+    const auto encodedUrl = url.toEncoded(QUrl::FullyEncoded);
+    m_account = MinecraftAccount::createFromUsernameAuthlibInjector(m_username, encodedUrl);
     m_loginTask = m_account->login(false, ui->passTextBox->text());
     connect(m_loginTask.get(), &Task::failed, this, &AuthlibInjectorLoginDialog::onTaskFailed);
     connect(m_loginTask.get(), &Task::succeeded, this, &AuthlibInjectorLoginDialog::onTaskSucceeded);

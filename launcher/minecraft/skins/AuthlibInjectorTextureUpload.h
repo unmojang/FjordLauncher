@@ -18,24 +18,9 @@
 
 #pragma once
 
-#include <minecraft/auth/MinecraftAccount.h>
-#include "net/NetRequest.h"
+#include <optional>
 
-class AuthlibInjectorTextureUpload : public Net::NetRequest {
-    Q_OBJECT
-   public:
-    using Ptr = shared_qobject_ptr<AuthlibInjectorTextureUpload>;
+#include "minecraft/auth/MinecraftAccount.h"
+#include "net/Request.h"
 
-    // Note this class takes ownership of the file.
-    AuthlibInjectorTextureUpload(QString path, std::optional<QString> skin_variant);
-    virtual ~AuthlibInjectorTextureUpload() = default;
-
-    static AuthlibInjectorTextureUpload::Ptr make(MinecraftAccountPtr account, QString path, std::optional<QString> skin_variant);
-
-   protected:
-    virtual QNetworkReply* getReply(QNetworkRequest&) override;
-
-   private:
-    QString m_path;
-    std::optional<QString> m_skin_variant;
-};
+Net::Request::Ptr makeAuthlibInjectorTextureUploadRequest(MinecraftAccountPtr account, QString path, std::optional<QString> skinVariant);
