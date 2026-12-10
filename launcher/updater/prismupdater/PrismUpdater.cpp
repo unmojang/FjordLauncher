@@ -1180,8 +1180,8 @@ bool PrismUpdaterApp::loadPrismVersionFromExe(const QString& exePath)
     } else {
         m_prismVersionPatch = 0;
     }
-    if (!version_parts.isEmpty()) {
-        m_prismVersionDownstream = version_parts.takeFirst().toInt();
+    if (!versionParts.isEmpty()) {
+        m_prismVersionDownstream = versionParts.takeFirst().toInt();
     } else {
         m_prismVersionDownstream = 0;
     }
